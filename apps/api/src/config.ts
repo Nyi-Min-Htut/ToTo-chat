@@ -1,0 +1,42 @@
+import { z } from "zod";
+const configSchema = z.object({
+  FILE_ENCRYPTION_KEY: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  HOST: z.string().default("0.0.0.0"),
+  FRONTEND_URL: z.url().default("http://localhost:3000"),
+  MONGODB_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\//),
+  MONGODB_DATABASE: z.string().default("chat_application"),
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_REFRESH_SECRET: z.string().min(32),
+  JWT_ACCESS_EXPIRES_IN: z
+    .string()
+    .regex(/^[1-9]\d*[smhd]$/)
+    .default("15m"),
+  JWT_REFRESH_EXPIRES_IN: z
+    .string()
+    .regex(/^[1-9]\d*[smhd]$/)
+    .default("7d"),
+  NODE_ENV: z
+    .enum(["development", "test", "production"])
+    .default("development"),
+});
+const parsed = configSchema.safeParse(process.env);
+if (!parsed.success) {
+  const fields = [
+    ...new Set(parsed.error.issues.map((issue) => issue.path.join("."))),
+  ];
+  throw new Error(
+    `Invalid API environment variables: ${fields.join(", ")}. Check apps/api/.env and .env.example.`,
+  );
+}
+export const config = parsed.data;
+if (config.NODE_ENV === "production" && !config.FRONTEND_URL.startsWith("https://"))
+  throw new Error("Production FRONTEND_URL must use HTTPS");
+if (config.NODE_ENV === "production" && !config.FILE_ENCRYPTION_KEY)
+  throw new Error("Production requires FILE_ENCRYPTION_KEY (64 hexadecimal characters)");
+export function duration(value: string) {
+  return (
+    Number(value.slice(0, -1)) *
+    { s: 1000, m: 60000, h: 3600000, d: 86400000 }[value.slice(-1)]!
+  );
+}

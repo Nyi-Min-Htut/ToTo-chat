@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f9f8f4"><meta name="description" content="Everything you need to know about Gather: a complete, practical guide to conversations, features, and testing."><title>The Gather guide — Every little detail.</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23355c43'/%3E%3Cpath d='M9 10h14v10H14l-5 4z' stroke='%23f8faef' stroke-width='1.5' fill='none'/%3E%3C/svg%3E"><script>if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark');</script>
+<style>
+:root{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--paper:#f9f8f4;--surface:#fffefa;--soft:#f0f1e9;--text:#293b31;--muted:#6c796b;--line:#e2e5db;--accent:#355c43;--bubble:#e5ecdf;color:var(--text);background:var(--paper);font-size:14px}.dark{--paper:#18221c;--surface:#1e2b23;--soft:#26342a;--text:#e8ecdf;--muted:#a2ad9d;--line:#354438;--accent:#bfd4a9;--bubble:#354b35}*{box-sizing:border-box}body{margin:0}html{scroll-behavior:smooth;scroll-padding-top:95px}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:4px}button,input{font:inherit}button{cursor:pointer}a,button,input,summary{outline-offset:4px}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent)}.topbar{height:76px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding-inline:40px;background:var(--paper);position:sticky;top:0;z-index:5}.brand{font-size:26px;font-weight:650;letter-spacing:-1.4px;color:var(--text);display:flex;align-items:center;gap:12px}.brand:hover{text-decoration:none}.brand span{font-size:8px;letter-spacing:1.7px;font-weight:500;color:var(--muted);border-left:1px solid var(--line);padding-left:15px}.top-actions{display:flex;gap:24px;align-items:center}.top-actions a{font-size:11px}.open-app{padding:11px 16px;background:var(--accent);color:var(--paper);border-radius:7px}.theme{border:1px solid var(--line);color:var(--muted);background:transparent;border-radius:7px;padding:8px 10px;font-size:11px}.layout{max-width:1450px;margin:auto;display:grid;grid-template-columns:265px minmax(0,1fr)}.sidebar{position:sticky;top:76px;height:calc(100dvh - 76px);overflow:auto;padding:35px 22px 30px 32px;border-right:1px solid var(--line);scrollbar-width:thin}.sidebar-label{font-size:8px;letter-spacing:1.7px;color:var(--muted);font-weight:600;display:block;margin-bottom:18px}.search-label{font-size:10px;display:block;color:var(--muted);margin-bottom:7px}.sidebar input{width:100%;padding:11px 12px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:7px;font-size:11px;margin-bottom:24px}.sidebar nav{display:flex;flex-direction:column;gap:4px}.toc-link{display:flex;gap:11px;color:var(--muted);padding:9px 10px;border-radius:6px;font-size:10px;line-height:1.55}.toc-link span{font-size:8px;opacity:.7;min-width:13px;line-height:2}.toc-link:hover{background:var(--soft);color:var(--text);text-decoration:none}.toc-link.active{color:var(--accent);background:var(--bubble)}.sidebar-foot{margin:25px 10px 0;font-size:9px;line-height:1.8;color:var(--muted);padding-top:20px;border-top:1px solid var(--line)}main{padding:62px clamp(25px,5vw,85px) 55px;min-width:0}.eyebrow{font-size:8px;letter-spacing:1.8px;color:var(--muted);font-weight:600}.guide-hero h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(38px,4vw,59px);line-height:1.08;letter-spacing:-2px;margin:20px 0}.guide-hero h1 em{color:var(--muted)}.guide-hero>p{font-size:13px;line-height:1.9;color:var(--muted);max-width:540px}.quick-links{display:flex;gap:9px;flex-wrap:wrap;margin:26px 0 35px}.quick-links a{font-size:10px;border:1px solid var(--line);padding:10px 13px;border-radius:6px;background:var(--surface);color:var(--text)}.quick-links a:hover{background:var(--bubble);text-decoration:none}.guide-summary{display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--line);margin-block:35px 24px}.guide-summary div{padding:19px 14px;border-left:1px solid var(--line)}.guide-summary div:first-child{padding-left:0;border:0}.guide-summary strong{display:block;font-weight:500;font-size:12px;margin-bottom:6px}.guide-summary span{font-size:9px;color:var(--muted)}.guide-intro{font-size:11px;line-height:1.8;color:var(--muted)}.guide-intro>blockquote{margin:14px 0}.guide-section{border-top:1px solid var(--line);margin-top:50px;padding-top:17px;scroll-margin-top:94px}.guide-section h2{font-family:Georgia,serif;font-size:29px;letter-spacing:-.8px;line-height:1.25;font-weight:400;margin:17px 0 25px}.guide-section h3{font-size:15px;font-weight:550;letter-spacing:-.3px;line-height:1.5;margin:32px 0 15px}.guide-section h4{font-size:13px;margin:25px 0 13px}.guide-section p,.guide-section li{font-size:12px;line-height:1.95}.guide-section p{margin:14px 0}.guide-section ul,.guide-section ol{padding-left:23px;margin-block:17px}.guide-section li{padding-left:4px;margin:7px 0}.guide-section li::marker{color:var(--muted)}.guide-section strong{font-weight:600}.guide-section>blockquote{border-left:2px solid var(--accent);padding:8px 18px;margin:20px 0;background:var(--soft);border-radius:0 7px 7px 0}.guide-section p code,.guide-section li code,.guide-section td code,.guide-intro code{background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:2px 4px;font-size:.9em;overflow-wrap:anywhere}pre{position:relative;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:24px 18px 18px;overflow:auto;font-size:10px;line-height:1.9;margin:20px 0;color:var(--text);tab-size:2}pre code{font-family:'SFMono-Regular',Consolas,monospace}.copy{position:absolute;top:5px;right:6px;padding:4px 8px;border:1px solid var(--line);border-radius:4px;font-size:8px;color:var(--muted);background:var(--surface)}.copy:hover{color:var(--accent)}.table-wrap{max-width:100%;overflow:auto;margin:22px 0;border:1px solid var(--line);border-radius:8px;scrollbar-width:thin}table{border-collapse:collapse;width:100%;min-width:510px;font-size:10px;line-height:1.75;text-align:left}th{background:var(--soft);font-weight:600;font-size:9px;letter-spacing:.15px}th,td{padding:12px 13px;border-bottom:1px solid var(--line);vertical-align:top}td{color:var(--muted)}tr:last-child td{border-bottom:0}td:first-child{color:var(--text)}tbody tr:hover{background:var(--surface)}.guide-footer{border-top:1px solid var(--line);margin-top:60px;padding-top:25px;display:flex;align-items:center;justify-content:space-between;gap:20px;color:var(--muted);font-size:10px}.no-results{display:none;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:25px;margin-top:25px}.no-results h2{font-family:Georgia,serif;font-weight:400;font-size:25px;margin:0 0 10px}.no-results p{font-size:12px;color:var(--muted)}[hidden]{display:none!important}.mobile-nav{display:none}::selection{background:var(--bubble)}
+@media(max-width:1000px){.layout{grid-template-columns:225px minmax(0,1fr)}.sidebar{padding-inline:18px}.topbar{padding-inline:25px}main{padding-inline:30px}.toc-link{font-size:9px}.guide-summary strong{font-size:10px}.guide-summary span{font-size:8px}}
+@media(max-width:700px){html{scroll-padding-top:80px}.topbar{height:67px;padding-inline:20px}.brand{font-size:24px;gap:10px}.brand span{font-size:7px;padding-left:10px;letter-spacing:1px}.top-actions{gap:9px}.top-actions>a:first-of-type{display:none}.open-app{padding:9px 12px;font-size:10px!important}.theme{font-size:9px;padding:8px}.layout{display:block}.sidebar{display:none}.mobile-nav{display:block;margin:24px 0;background:var(--surface);border:1px solid var(--line);padding:13px;border-radius:7px;font-size:11px}.mobile-nav summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between}.mobile-nav summary::after{content:'+'}.mobile-nav[open] summary::after{content:'−'}.mobile-nav nav{display:flex;flex-direction:column;padding-top:12px}.mobile-nav a{padding:9px 3px;font-size:10px;color:var(--muted)}main{padding:40px 20px}.guide-hero h1{font-size:43px;letter-spacing:-1.5px}.guide-hero>p{font-size:12px}.quick-links{gap:6px;margin-top:23px}.quick-links a{font-size:9px;padding:9px 10px}.guide-summary{margin-block:27px 20px}.guide-summary div{padding:16px 9px}.guide-summary strong{font-size:10px;line-height:1.5}.guide-summary span{font-size:8px;line-height:1.7;display:block}.guide-intro{font-size:10px}.guide-section{margin-top:37px}.guide-section h2{font-size:26px;line-height:1.25;overflow-wrap:anywhere}.guide-section h3{font-size:14px;margin-top:27px}.guide-section p,.guide-section li{font-size:12px}.guide-footer{font-size:9px;align-items:flex-start;line-height:1.9}.guide-footer>a{white-space:nowrap}pre{font-size:9px;padding:25px 13px 15px}.table-wrap{margin-inline:0}table{font-size:9px}.guide-section{scroll-margin-top:80px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<header class="topbar"><a class="brand" href="/">gather.<span>THE FIELD GUIDE</span></a><div class="top-actions"><button class="theme" id="theme" aria-label="Toggle color theme">Light / dark</button><a href="/">Back to the beginning ↗</a><a class="open-app" href="/app">Open Gather ↗</a></div></header>
+<div class="layout"><aside class="sidebar"><span class="sidebar-label">A LITTLE GUIDANCE</span><label class="search-label" for="search">Find a topic</label><input id="search" type="search" placeholder="Try “message” or “blocking”…" autocomplete="off"><nav aria-label="Guide chapters"><a class="toc-link" href="#1-feature-map"><span>01</span>Feature map</a><a class="toc-link" href="#2-start-the-application"><span>02</span>Start the application</a><a class="toc-link" href="#3-register-and-sign-in"><span>03</span>Register and sign in</a><a class="toc-link" href="#4-find-someone-and-create-a-direct-conversation"><span>04</span>Find someone and create a direct conversation</a><a class="toc-link" href="#5-send-receive-retry-and-load-messages"><span>05</span>Send, receive, retry, and load messages</a><a class="toc-link" href="#6-tabs-reconnects-themes-mobile-and-sign-out"><span>06</span>Tabs, reconnects, themes, mobile, and sign out</a><a class="toc-link" href="#7-prepare-the-api-console"><span>07</span>Prepare the API console</a><a class="toc-link" href="#8-view-and-update-your-profile"><span>08</span>View and update your profile</a><a class="toc-link" href="#9-contacts-blocking-and-unblocking"><span>09</span>Contacts, blocking, and unblocking</a><a class="toc-link" href="#10-create-and-manage-a-group"><span>10</span>Create and manage a group</a><a class="toc-link" href="#11-reply-edit-delete-and-paginate-through-the-api"><span>11</span>Reply, edit, delete, and paginate through the API</a><a class="toc-link" href="#12-websocket-messaging-presence-typing-and-read-receipts"><span>12</span>WebSocket messaging, presence, typing, and read receipts</a><a class="toc-link" href="#13-refresh-and-revoke-sessions"><span>13</span>Refresh and revoke sessions</a><a class="toc-link" href="#14-permissions-and-limits"><span>14</span>Permissions and limits</a><a class="toc-link" href="#15-complete-acceptance-checklist"><span>15</span>Complete acceptance checklist</a><a class="toc-link" href="#16-troubleshooting-and-automated-tests"><span>16</span>Troubleshooting and automated tests</a></nav><div class="sidebar-foot">The whole picture.<br>What you can do, how it works,<br>and what comes next.</div></aside>
+<main id="main"><header class="guide-hero"><span class="eyebrow">EVERY LITTLE DETAIL, IN ONE PLACE</span><h1>A little guidance.<br><em>A clearer picture.</em></h1><p>From your first hello to the details behind it. A practical guide to what Gather does today, with exact steps and examples you can try.</p><div class="quick-links"><a href="#2-start-the-application">Get set up ↗</a><a href="#3-register-and-sign-in">Your first conversation ↗</a><a href="#1-feature-map">Explore every feature ↗</a></div><div class="guide-summary"><div><strong>Start with the app.</strong><span>Click-by-click browser workflows</span></div><div><strong>Go a little deeper.</strong><span>Runnable API & WebSocket examples</span></div><div><strong>Know where things stand.</strong><span>Current features and clear limits</span></div></div></header>
+<details class="mobile-nav"><summary>Explore the 16 chapters</summary><nav><a href="#1-feature-map">1. Feature map</a><a href="#2-start-the-application">2. Start the application</a><a href="#3-register-and-sign-in">3. Register and sign in</a><a href="#4-find-someone-and-create-a-direct-conversation">4. Find someone and create a direct conversation</a><a href="#5-send-receive-retry-and-load-messages">5. Send, receive, retry, and load messages</a><a href="#6-tabs-reconnects-themes-mobile-and-sign-out">6. Tabs, reconnects, themes, mobile, and sign out</a><a href="#7-prepare-the-api-console">7. Prepare the API console</a><a href="#8-view-and-update-your-profile">8. View and update your profile</a><a href="#9-contacts-blocking-and-unblocking">9. Contacts, blocking, and unblocking</a><a href="#10-create-and-manage-a-group">10. Create and manage a group</a><a href="#11-reply-edit-delete-and-paginate-through-the-api">11. Reply, edit, delete, and paginate through the API</a><a href="#12-websocket-messaging-presence-typing-and-read-receipts">12. WebSocket messaging, presence, typing, and read receipts</a><a href="#13-refresh-and-revoke-sessions">13. Refresh and revoke sessions</a><a href="#14-permissions-and-limits">14. Permissions and limits</a><a href="#15-complete-acceptance-checklist">15. Complete acceptance checklist</a><a href="#16-troubleshooting-and-automated-tests">16. Troubleshooting and automated tests</a></nav></details><div class="no-results" role="status"><h2>No chapters found.</h2><p>Try a broader word, or clear your search.</p></div><article><div class="guide-intro"><blockquote>
+<p>Open the introduction at <strong><a href="http://localhost:3000">http://localhost:3000</a></strong>, the chat at <strong><a href="http://localhost:3000/app">http://localhost:3000/app</a></strong>, and this styled guide at <strong><a href="http://localhost:3000/guide.html">http://localhost:3000/guide.html</a></strong>. The standalone file is <code>apps/web/public/guide.html</code>.</p>
+</blockquote>
+<blockquote>
+<p>This guide describes the current code. <strong>Browser</strong> means a user can click/type in the existing app. <strong>API</strong> means the backend works, but the app has no dedicated controls for it yet. API instructions below run in your browser&#39;s developer console while signed in.</p>
+</blockquote>
+</div>
+<section class="guide-section"><h2 id="1-feature-map">1. Feature map</h2><table>
+<thead>
+<tr>
+<th>User action</th>
+<th>Browser</th>
+<th>API / WebSocket</th>
+<th>Current behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Register</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Creates an account and signs in immediately</td>
+</tr>
+<tr>
+<td>Sign in</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Username or email, plus password</td>
+</tr>
+<tr>
+<td>View current account</td>
+<td>Username in footer</td>
+<td>Full profile</td>
+<td>Full profile includes email, display name, avatar URL, bio, role, creation time</td>
+</tr>
+<tr>
+<td>Edit own profile</td>
+<td>No form</td>
+<td>Yes</td>
+<td>Change display name, avatar URL, and bio</td>
+</tr>
+<tr>
+<td>Find users</td>
+<td>New-conversation dialog</td>
+<td>Yes</td>
+<td>Username prefix search; excludes yourself</td>
+</tr>
+<tr>
+<td>Create direct conversation</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>One conversation per user pair; repeat creation reopens it</td>
+</tr>
+<tr>
+<td>List/open own conversations</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Most recently updated 100 conversations</td>
+</tr>
+<tr>
+<td>Filter existing conversations</td>
+<td>Yes</td>
+<td>—</td>
+<td>Local filter of loaded conversation names</td>
+</tr>
+<tr>
+<td>Send and receive text</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Stored before live broadcast</td>
+</tr>
+<tr>
+<td>Retry failed send</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Same retry UUID avoids a duplicate original submission</td>
+</tr>
+<tr>
+<td>Load older messages</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Latest 50 initially; older pages on request</td>
+</tr>
+<tr>
+<td>Reply to a message</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Reply action and quoted message preview</td>
+</tr>
+<tr>
+<td>Edit own message</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Edit action, composer edit mode, live updated content</td>
+</tr>
+<tr>
+<td>Delete own message</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Confirmation dialog; live deletion label; content removed</td>
+</tr>
+<tr>
+<td>Add/list/remove contacts</td>
+<td>No controls</td>
+<td>Yes</td>
+<td>Personal directional contact list; no invitation/approval flow</td>
+</tr>
+<tr>
+<td>Block/unblock</td>
+<td>No controls</td>
+<td>Yes</td>
+<td>Restricts new messaging according to the rules in section 9</td>
+</tr>
+<tr>
+<td>Create groups</td>
+<td>No controls</td>
+<td>Yes</td>
+<td>Named conversations with multiple participants</td>
+</tr>
+<tr>
+<td>Rename group/change group avatar</td>
+<td>No controls</td>
+<td>Yes</td>
+<td>Group creator only</td>
+</tr>
+<tr>
+<td>Add group participants</td>
+<td>No controls</td>
+<td>Yes</td>
+<td>Group creator only</td>
+</tr>
+<tr>
+<td>Record read time</td>
+<td>Automatic for active chat</td>
+<td>Yes</td>
+<td>Conversation-level timestamp; no visual per-message read receipts</td>
+</tr>
+<tr>
+<td>Online/offline presence</td>
+<td>Yes</td>
+<td>WebSocket</td>
+<td>Online avatar dot and Here now header; final disconnect marks offline</td>
+</tr>
+<tr>
+<td>Typing indicators</td>
+<td>Yes</td>
+<td>WebSocket</td>
+<td>Composer emits typing; header and animated dots show remote typing</td>
+</tr>
+<tr>
+<td>Multiple tabs per account</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Each socket receives events; tabs share browser cookies</td>
+</tr>
+<tr>
+<td>Reconnect and restore saved history</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Reconnect uses backoff and reloads history</td>
+</tr>
+<tr>
+<td>Refresh authentication</td>
+<td>Automatic on HTTP 401 / authenticated socket close</td>
+<td>Yes</td>
+<td>Rotating refresh token</td>
+</tr>
+<tr>
+<td>Sign out current session</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Revokes the current session</td>
+</tr>
+<tr>
+<td>Sign out all sessions</td>
+<td>No button</td>
+<td>Yes</td>
+<td>Revokes all sessions for the current user</td>
+</tr>
+<tr>
+<td>Light/dark and four color themes</td>
+<td>Yes</td>
+<td>—</td>
+<td>Sage, Ocean, Rose, Violet; stored locally in the browser</td>
+</tr>
+<tr>
+<td>Automatic animated stickers</td>
+<td>Yes</td>
+<td>Persisted sticker IDs</td>
+<td>Type a mood to see suggestions; tap to send, or open the twelve-sticker shelf</td>
+</tr>
+<tr>
+<td>Message reactions</td>
+<td>Yes</td>
+<td>Authenticated update and live broadcast</td>
+<td>One reaction per member; tap again to remove</td>
+</tr>
+<tr>
+<td>Emoji picker and contextual suggestions</td>
+<td>Yes</td>
+<td>Plain text messages</td>
+<td>Try typing <code>hehe</code>, <code>love</code>, <code>wow</code>, or <code>thanks</code></td>
+</tr>
+<tr>
+<td>Voice notes</td>
+<td>Yes</td>
+<td>Authenticated recording/playback endpoints</td>
+<td>Record, preview, discard, send and retry; 60-second browser limit, 2 MB server limit</td>
+</tr>
+<tr>
+<td>Photos, video and file uploads</td>
+<td>Yes</td>
+<td>Authenticated chunked upload and ranged download</td>
+<td>100 MB per file; progress, pause and retry</td>
+</tr>
+<tr>
+<td>Phone/laptop bridge</td>
+<td>Yes</td>
+<td>Private single-member vault conversation</td>
+<td>Same account on both devices; explicit save-to-device</td>
+</tr>
+<tr>
+<td>Summer/rain/snow vibes</td>
+<td>Yes</td>
+<td>—</td>
+<td>Browser preference; calm/reduced-motion support</td>
+</tr>
+</tbody></table>
+<p><strong>UI boundaries:</strong> groups created through the API now display their group name and participant count, but there are no group creation/member management controls in the app. Reply/edit/delete, presence, typing, message previews, day dividers, and deletion labels work in the UI. A saved checkmark still does not mean a message was read. Reply previews show “Earlier message” if the target is outside the loaded history. Group sender names are a known peer username when available, otherwise a short participant ID label. Group creation and profile/contact management still use the API.</p>
+<h3 id="new-browser-message-controls">New browser message controls</h3><ol>
+<li>Open a conversation at <code>/app</code> and hover a saved message (on touch screens the small actions remain visible).</li>
+<li><strong>Reply:</strong> click the reply arrow. The composer shows the selected message. Type and send; a quoted reference appears. Cancel using the X or Escape.</li>
+<li><strong>Edit your message:</strong> click the pencil beside a message you sent. Change the composer text and press Enter or the check button. The message updates live and shows “edited”. Cancel using X or Escape.</li>
+<li><strong>Delete your message:</strong> click the trash icon. Review the confirmation dialog. Choose <strong>Keep message</strong> to cancel or <strong>Delete message</strong> to remove its content for everyone. The bubble becomes “Message deleted”.</li>
+<li>Actions are unavailable for pending or deleted messages. Only your own messages show edit/delete buttons.</li>
+<li>A conversation list row now shows the latest saved content (or “Message deleted”), with “You:” for your outgoing preview.</li>
+<li>An online peer shows an avatar dot and <strong>Here now</strong>. Remote typing shows <strong>Typing…</strong> in the header and animated dots above the composer.</li>
+<li>If you scroll away from the bottom and new messages arrive, a new-message button lets you jump down without forcibly scrolling your reading position.</li>
+<li>The sidebar guide icon opens <code>/guide.html</code>; the Gather wordmark returns to the introduction. The app remains at <code>/app</code>.</li>
+</ol>
+<p><strong>Not implemented:</strong> password reset/change, email verification, username/email changes, account deletion, friend requests, removing members, leaving/deleting conversations, transferring group ownership, promoting admins, message forwarding/search, unread badges, per-message delivery/read tracking, voice/video calls, push notifications, end-to-end encryption, and persistent offline drafts/outgoing queue. Registration always creates a normal user; there is no admin management screen/API.</p>
+</section>
+<section class="guide-section"><h2 id="2-start-the-application">2. Start the application</h2><h3 id="first-time-prerequisites">First-time prerequisites</h3><ul>
+<li>Bun installed.</li>
+<li>Atlas credentials in <code>apps/api/.env</code>, with access to <code>chat_application</code> and your IP allowed in Atlas.</li>
+<li>Both JWT secrets configured with distinct random values of at least 32 characters.</li>
+<li><code>PORT=3001</code> and <code>FRONTEND_URL=http://localhost:3000</code>.</li>
+<li>Keep your configured <code>.env</code>; do not overwrite it with <code>.env.example</code>.</li>
+</ul>
+<h3 id="start">Start</h3><pre><code class="language-sh">cd /Users/NMH/Desktop/backend/chat-testing
+bun install
+bun run dev
+</code></pre>
+<p>Keep that terminal running. Open <strong><a href="http://localhost:3000">http://localhost:3000</a></strong> for the introduction. Click <strong>Get started</strong> to register or <strong>Sign in</strong> to open the app. Direct app URL: <strong><a href="http://localhost:3000/app">http://localhost:3000/app</a></strong>. The API runs at <strong><a href="http://localhost:3001">http://localhost:3001</a></strong>.</p>
+<pre><code class="language-sh">curl http://localhost:3001/health
+</code></pre>
+<p>Expected: <code>{&quot;ok&quot;:true}</code>. This checks the database connection too.</p>
+<h3 id="prepare-independent-users">Prepare independent users</h3><table>
+<thead>
+<tr>
+<th>Window</th>
+<th>Session</th>
+<th>Suggested account</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td>Normal browser</td>
+<td><code>alice</code> / <code>alice@example.com</code></td>
+</tr>
+<tr>
+<td>B</td>
+<td>Private window or different browser profile</td>
+<td><code>bob</code> / <code>bob@example.com</code></td>
+</tr>
+<tr>
+<td>C, optional</td>
+<td>Another independent browser/profile</td>
+<td><code>charlie</code> / <code>charlie@example.com</code></td>
+</tr>
+</tbody></table>
+<p>Two normal tabs in the same profile share cookies and are the <strong>same signed-in account</strong>. Two private windows may also share one private session; use separate profiles/browsers for three independent accounts. Use unique test usernames if these accounts already exist.</p>
+</section>
+<section class="guide-section"><h2 id="3-register-and-sign-in">3. Register and sign in</h2><h3 id="register--browser">Register — Browser</h3><p><strong>Starting point:</strong> landing page at <code>/</code>. Click <strong>Get started</strong> for registration, or <strong>Sign in</strong> for the returning-user form.</p>
+<ol>
+<li>If you opened Sign in, click <strong>Create an account</strong> below the form.</li>
+<li>Enter a username: 3–30 characters; letters, digits, underscore only.</li>
+<li>Enter a valid email address.</li>
+<li>Enter a password of 12–128 characters.</li>
+<li>Click <strong>Create your account</strong>.</li>
+<li>On success, the messages screen opens immediately. You do not need to sign in again.</li>
+<li>The sidebar footer shows <strong>alice</strong> (or your chosen username).</li>
+<li>Repeat in window B for Bob.</li>
+</ol>
+<p><strong>Saved result:</strong> an account and an authenticated session. Email and username are normalized to lowercase. A duplicate email or username is rejected; choose another or sign in to the existing account. The app does not send verification email.</p>
+<h3 id="sign-in--browser">Sign in — Browser</h3><ol>
+<li>Open the signed-out screen.</li>
+<li>If the registration form is visible, click <strong>Sign in</strong> below the form.</li>
+<li>Enter your username <strong>or</strong> email, and your password.</li>
+<li>Click <strong>Sign in</strong>. Use the eye button to show/hide the password if needed.</li>
+<li>Your conversation list loads and the app connects its WebSocket.</li>
+</ol>
+<p>Wrong credentials return “Invalid username, email, or password”. The sign-in field is labeled <strong>Username or email</strong>. Registration requires a 12–128 character password; sign-in accepts a 1–128 character input and checks it against the saved password. Passwords are never trimmed or normalized.</p>
+<h3 id="returning-later">Returning later</h3><p>Open <code>/app</code> again (or use Sign in from the introduction). If your browser still has usable authentication cookies, it restores your account, refreshing an expired access token when possible. Otherwise, sign in. Signing in creates another independent session; it does not log out other devices.</p>
+</section>
+<section class="guide-section"><h2 id="4-find-someone-and-create-a-direct-conversation">4. Find someone and create a direct conversation</h2><h3 id="find-bob--browser-alices-window">Find Bob — Browser, Alice&#39;s window</h3><ol>
+<li>Click the <strong>+</strong> button beside <strong>Messages</strong> (accessible label: <strong>New conversation</strong>), the welcome screen&#39;s <strong>Start a conversation</strong> button, or <strong>Find your people</strong> in an empty list.</li>
+<li>A dialog headed <strong>A familiar name. A fresh conversation.</strong> opens.</li>
+<li>Enter <code>bo</code> or <code>bob</code> in the username field.</li>
+<li>Click <strong>Search</strong> or press Enter. Search is submitted explicitly; results do not update on every keystroke.</li>
+<li>Click Bob&#39;s result.</li>
+<li>The dialog closes and Bob&#39;s conversation opens. If no messages exist, it says <strong>Just say hello.</strong> You can click the suggested greeting to fill the composer, then send it.</li>
+<li>Send the first message using section 5.</li>
+</ol>
+<p><strong>Rules:</strong> search matches the beginning of a username, ignores case, excludes yourself and inactive users, and returns at most 20 users. It does not search email or display name. You do not need to add a contact before chatting. You cannot create a direct conversation with yourself.</p>
+<p><strong>Duplicate check:</strong> repeat these steps and select Bob again. The same conversation and history open; a second direct conversation is not created.</p>
+<p><strong>Recipient behavior:</strong> there is no separate conversation-created live event. If Alice creates an empty conversation, Bob may need to refresh his list. Alice&#39;s first message triggers list refresh for Bob while his socket is connected.</p>
+<h3 id="openfilter-existing-chats--browser">Open/filter existing chats — Browser</h3><ol>
+<li>Click a conversation in the left list to open it.</li>
+<li>To narrow that list, type into <strong>Find a conversation…</strong> (accessible label: Search conversations).</li>
+<li>This filter matches a substring of the loaded conversation name (peer username for direct chats, group name for groups). It does not discover new users or search message content.</li>
+<li>Clear the field to see the full loaded list.</li>
+</ol>
+<p>The list contains up to 100 recent conversations. It shows the conversation name, latest saved content preview, and update time/date. It does not show an unread count. The count beside Messages is the number of loaded conversations.</p>
+</section>
+<section class="guide-section"><h2 id="5-send-receive-retry-and-load-messages">5. Send, receive, retry, and load messages</h2><h3 id="send-a-text-message--browser">Send a text message — Browser</h3><ol>
+<li>Open Bob&#39;s conversation as Alice.</li>
+<li>Click <strong>A little message…</strong>.</li>
+<li>Type <code>Hello Bob</code>.</li>
+<li>Press Enter or click the arrow button (<strong>Send message</strong>).</li>
+<li>Your message appears immediately with a small spinner while the request is pending.</li>
+<li>After persistence succeeds, the pending spinner changes to a check icon labeled <strong>Saved to server</strong>.</li>
+<li>Bob receives the saved message live while connected. If his chat list is open, he can select Alice&#39;s conversation to read it.</li>
+<li>Reply from Bob&#39;s window and check Alice&#39;s window.</li>
+</ol>
+<p><strong>Enter</strong> sends. <strong>Shift+Enter</strong> inserts a line break. Blank/whitespace-only messages cannot be sent. The maximum is 4,000 characters and the composer shows the count. Leading/trailing whitespace is removed when saved. Messages render as plain text.</p>
+<p><strong>Saved means stored by the server. It does not mean delivered to another device or read by the recipient.</strong> The sidebar’s <strong>Live</strong> status means this browser&#39;s server connection is ready; it does not mean the other user is online.</p>
+<h3 id="failed-send-and-retry--browser">Failed send and retry — Browser</h3><ol>
+<li>Disconnect the network or stop the backend.</li>
+<li>Try sending a message.</li>
+<li>When the HTTP request fails, its bubble shows <strong>Not sent</strong> and <strong>Couldn’t send. Try again</strong>. A stalled network may take time to fail.</li>
+<li>Restore the connection/backend.</li>
+<li>Click <strong>Couldn’t send. Try again</strong> on the failed bubble.</li>
+<li>The app reuses the same <code>clientMessageId</code>. If the original send was already saved but its response was lost, the retry retrieves that original saved message rather than creating another.</li>
+</ol>
+<p>Pending/failed messages are kept only in the current page&#39;s memory. Refreshing, signing out, or closing the page discards unsaved pending messages. A saved message remains in MongoDB. There is no automatic background resend queue. Retrying an original payload after that message has been edited/deleted can return a conflict because its stored payload changed.</p>
+<h3 id="read-previous-messages--browser">Read previous messages — Browser</h3><ol>
+<li>Open a conversation: it loads the newest 50 saved messages.</li>
+<li>Scroll upward.</li>
+<li>If more history exists, click <strong>A little further back</strong>.</li>
+<li>The button shows <strong>Loading earlier messages…</strong> and the previous page is inserted above the existing messages.</li>
+<li>Repeat until there is no earlier-page button.</li>
+</ol>
+<p>History uses a stable cursor; the entire conversation is not downloaded at once. Message times use your browser&#39;s local time. To see the older-page button in a test, the conversation must contain more than 50 messages.</p>
+</section>
+<section class="guide-section"><h2 id="6-tabs-reconnects-themes-mobile-and-sign-out">6. Tabs, reconnects, themes, mobile, and sign out</h2><h3 id="multiple-tabs--browser">Multiple tabs — Browser</h3><ol>
+<li>While Alice is signed in, open another normal tab at <a href="http://localhost:3000/app">http://localhost:3000/app</a>.</li>
+<li>Open Bob&#39;s conversation in both Alice tabs.</li>
+<li>Send a message from Bob.</li>
+<li>Both Alice tabs should receive it.</li>
+<li>Close one Alice tab: the other remains connected. Backend presence marks Alice offline only after her last socket disconnects.</li>
+</ol>
+<h3 id="disconnectreconnect--browser">Disconnect/reconnect — Browser</h3><ol>
+<li>Keep Alice&#39;s browser open and close Bob&#39;s window.</li>
+<li>Send a message from Alice.</li>
+<li>Reopen Bob&#39;s independent browser session and sign in if needed.</li>
+<li>Open Alice&#39;s conversation: the saved message appears in history.</li>
+</ol>
+<p>For a temporary network/backend interruption while a page remains open, the status changes to <strong>Reconnecting</strong>. The app retries with increasing delay, up to roughly 30 seconds plus a small random delay. A ready connection changes the sidebar status to <strong>Live</strong> and refetches conversation/history queries. Live events are not replayed by the socket; persisted history recovers saved messages. Failed unsaved sends still require retry.</p>
+<h3 id="theme--browser">Theme — Browser</h3><p>Use the four color swatches for <strong>Sage</strong>, <strong>Ocean</strong>, <strong>Rose</strong>, or <strong>Violet</strong>. Click the moon/sun button to switch light/dark mode. The preference is stored in localStorage for that browser profile and restored on reload. It is not an account preference synchronized to other devices.</p>
+<h3 id="small-screen-navigation--browser">Small-screen navigation — Browser</h3><p>On a narrow window, the conversation list and active chat occupy separate views. Select a chat to open it. Use the left arrow (<strong>Back to messages</strong>) in the chat header to return to the list. Theme/sign-out buttons are in the list footer instead of the desktop rail.</p>
+<h3 id="sign-out--browser">Sign out — Browser</h3><ol>
+<li>Click the exit icon (<strong>Sign out</strong>) in the sidebar footer (on narrow screens, return to the list first).</li>
+<li>The server revokes the current session, cookies are cleared in that browser, local pending state is cleared, and the page reloads to sign-in.</li>
+<li>Saved conversations/messages remain.</li>
+<li>Other independently logged-in sessions remain signed in. Tabs sharing the revoked session lose authentication on their next operation or socket check; their visual screen may not change immediately.</li>
+</ol>
+<h3 id="my-devices-attachments-and-weather-vibes">My devices, attachments, and weather vibes</h3><p>Choose <strong>My devices</strong>, then sign into the same account at the same server URL on a second device. Send a file on the phone and find it in that private conversation on the laptop. Tap the download icon to save it; the app does not silently write to disk. The laptop hosting the server must remain awake/reachable.</p>
+<p>For trusted same-Wi-Fi development, stop the current dev command and run <code>bun run dev:lan</code>; open its printed URL on both devices. It configures the exact browser origin automatically. This local HTTP flow is not encrypted and does not support phone microphone recording. Everyday secure access requires HTTPS/WSS hosting. README.md explains setup and encryption-key handling.</p>
+<p>Use the paperclip or photos/video icon, drag files into the conversation, or paste an image into the composer. Each file is at most 100 MB; the queue shows progress and supports Pause/Resume. Retries reuse received chunks in the current open conversation. Switching conversations/reloading drops the local queue. A temporary server upload expires after 24 hours and is cleaned when the owner starts another upload. Supported photos and MP4/WebM containers preview in chat; other files download explicitly. Device codec support still determines whether a video plays.</p>
+<p>Choose <strong>Summer</strong>, <strong>Rainy</strong>, or <strong>Snow</strong> above My devices or on the landing page. Effects stay behind your interactions, are lighter on mobile, and turn off with calm/reduced-motion settings. <strong>Clear</strong> removes them.</p>
+<h3 id="stickers-reactions-and-motion">Stickers, reactions, and motion</h3><p>Use the smile action on a saved message to choose a reaction. Tap your selected reaction to remove it. Double-click a message bubble for a heart. Reactions persist and sync to conversation participants; each member has one reaction per message. Sticker messages can be replied to or deleted, but cannot be edited.</p>
+<p>The sparkle control in the conversation list toggles calm mode. The landing page also has a Pause 3D motion control. Reduced-motion OS settings disable decorative motion. The sticker shelf scrolls inside its own limited height on mobile, with smaller suggestions on short screens.</p>
+<h3 id="emoji-suggestions-and-voice-notes">Emoji suggestions and voice notes</h3><p>Open a conversation and type <strong>hehe</strong>, <strong>love</strong>, <strong>wow</strong>, or <strong>thanks</strong>. Tap a suggested emoji to insert it; use the smile icon for the full picker. Built-in suggestions stay local. Animated stickers appear automatically for matching moods; tap one to send it separately without losing the draft. Open the sticker icon for categories and the complete shelf. An optional GIPHY library can be enabled with a provider key and the Online suggestions switch; it shares a matching keyword, not the full draft. See README.md for provider setup.</p>
+<p>Tap the microphone and allow access. Record up to 60 seconds, tap stop, listen to the preview, then send or discard it. Failed sends keep the clip for retry while you remain in that conversation. Switching conversations or leaving the page discards an unsent recording and releases the microphone. Voice recording requires localhost or HTTPS; a phone accessing a plain HTTP LAN address cannot record.</p>
+<p>Received voice notes load when you choose <strong>Load voice message</strong>, then expose native playback controls. Playback does not autoplay. The server checks session and conversation membership on each load; deleting the message blocks future downloads and attempts to remove the stored clip. A recipient who already downloaded audio can retain it.</p>
+<p>Voice routes: <code>POST /api/conversations/:conversationId/voice?clientMessageId=UUID</code> takes raw audio bytes with a supported audio Content-Type. <code>GET /api/messages/:messageId/voice</code> returns private audio. <code>/api/v1</code> aliases work too. WebM, Ogg and MP4 container signatures are checked with a 2 MB streamed limit and a per-user upload rate limit. Container checks do not decode/scan the media or enforce its duration; the 60-second limit is in the browser. Bounded clips are stored as binary documents in the private MongoDB <code>voice_clips</code> collection. General file uploads use the separate encrypted chunk store described above.</p>
+</section>
+<section class="guide-section"><h2 id="7-prepare-the-api-console">7. Prepare the API console</h2><p>Use this section for features without browser buttons. These instructions use your existing browser cookies; no token copying or extra software is required.</p>
+<ol>
+<li>Sign in as Alice at <strong><a href="http://localhost:3000/app">http://localhost:3000/app</a></strong>.</li>
+<li>Open browser developer tools → <strong>Console</strong>. On macOS Chrome: <strong>Option+Command+J</strong>.</li>
+<li>Run the helper below. Read code before pasting it; it sends requests only to this app and does not print credentials/tokens.</li>
+<li>Keep the console open. Variables below last only until the page reloads. After reload, rerun this helper and the setup lookups.</li>
+</ol>
+<pre><code class="language-js">window.chatRequest = async (path, method = &#39;GET&#39;, body) =&gt; {
+  const options = {
+    method,
+    credentials: &#39;include&#39;,
+    headers: { &#39;Content-Type&#39;: &#39;application/json&#39; },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  };
+  let response = await fetch(&#39;/api/v1&#39; + path, options);
+  if (response.status === 401 &amp;&amp; !path.startsWith(&#39;/auth/&#39;)) {
+    const refresh = await fetch(&#39;/api/v1/auth/refresh&#39;, {
+      method: &#39;POST&#39;, credentials: &#39;include&#39;,
+      headers: { &#39;Content-Type&#39;: &#39;application/json&#39; }, body: &#39;{}&#39;
+    });
+    if (refresh.ok) response = await fetch(&#39;/api/v1&#39; + path, options);
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(`${response.status}: ${data.error}`);
+  return data;
+};
+</code></pre>
+<h3 id="get-the-working-ids">Get the working IDs</h3><p>Run in Alice&#39;s console, after Bob has registered:</p>
+<pre><code class="language-js">window.me = await chatRequest(&#39;/users/me&#39;);
+window.matches = await chatRequest(&#39;/users/search?q=bob&#39;);
+window.bob = matches.find(user =&gt; user.username === &#39;bob&#39;);
+if (!bob) throw new Error(&#39;Register Bob first or use his actual username&#39;);
+window.direct = await chatRequest(&#39;/conversations/direct&#39;, &#39;POST&#39;, { userId: bob.id });
+console.table({ aliceId: me.id, bobId: bob.id, conversationId: direct.id });
+</code></pre>
+<p><code>id</code> values are real MongoDB IDs returned by the app. Do not paste literal placeholders such as <code>OBJECT_ID</code> into requests. Each console is authenticated as the account signed into that browser. Rerun setup with the appropriate peer username when testing from another user&#39;s window.</p>
+</section>
+<section class="guide-section"><h2 id="8-view-and-update-your-profile">8. View and update your profile</h2><p><strong>Availability:</strong> API. There is no profile-edit form.</p>
+<pre><code class="language-js">await chatRequest(&#39;/users/me&#39;);
+await chatRequest(&#39;/users/me&#39;, &#39;PATCH&#39;, {
+  displayName: &#39;Alice Example&#39;,
+  bio: &#39;Testing my chat application&#39;,
+  avatarUrl: &#39;https://example.com/avatar.png&#39;
+});
+await chatRequest(&#39;/users/me&#39;);
+</code></pre>
+<p><strong>Expected:</strong> the final response contains the saved fields. Display name is 1–80 characters with nonwhitespace content; bio is at most 500 characters; avatar URL must use HTTP/HTTPS and is at most 2,048 characters. Set <code>bio</code> or <code>avatarUrl</code> to <code>null</code> to clear them. You supply an already hosted avatar URL; this does not upload or verify an image.</p>
+<p>The UI continues to show username initials and usernames, not a full profile/avatar view. You cannot change email, username, password, role, or active status through this endpoint.</p>
+</section>
+<section class="guide-section"><h2 id="9-contacts-blocking-and-unblocking">9. Contacts, blocking, and unblocking</h2><p><strong>Availability:</strong> API. Contacts are personal directional relationships, not mutual friendships.</p>
+<h3 id="addlistremove-a-contact">Add/list/remove a contact</h3><pre><code class="language-js">await chatRequest(&#39;/contacts&#39;, &#39;POST&#39;, { userId: bob.id });
+await chatRequest(&#39;/contacts&#39;);
+await chatRequest(&#39;/contacts/&#39; + bob.id, &#39;DELETE&#39;);
+</code></pre>
+<p><strong>Expected:</strong> add returns <code>{userId, status:&#39;accepted&#39;}</code>. Listing returns your relationships, including blocked ones, with relationship ID, target user ID, and status. Adding the same user updates the existing relationship rather than creating another. Bob does not have to approve and does not automatically receive Alice as a contact. Removing a relationship does not delete the user, conversation, or messages. You cannot add/block yourself.</p>
+<h3 id="block-bob">Block Bob</h3><pre><code class="language-js">await chatRequest(&#39;/contacts/&#39; + bob.id + &#39;/block&#39;, &#39;POST&#39;);
+</code></pre>
+<p><strong>Exact effect:</strong></p>
+<ul>
+<li>Creates/updates Alice&#39;s relationship with Bob to <code>blocked</code>.</li>
+<li>New sends from Alice to conversations containing Bob are rejected.</li>
+<li>New sends from Bob to conversations containing Alice are rejected.</li>
+<li>Creating/reopening a direct conversation through the creation endpoint is rejected while either side blocks the other.</li>
+<li>Creating a group is rejected if its creator has a block relationship in either direction with an included participant.</li>
+<li>In an existing group containing Alice and Bob, their sends are rejected while both are members. A third participant&#39;s sends are not automatically blocked by the Alice/Bob relationship.</li>
+<li>History and membership remain accessible; blocking does not hide old messages, remove users, filter search, stop presence events, or revoke existing sockets.</li>
+<li>Editing/deleting existing messages and sending typing/read events do not perform this new-message block check.</li>
+<li>Adding participants to an existing group currently does not check block relationships.</li>
+</ul>
+<h3 id="unblock-bob">Unblock Bob</h3><pre><code class="language-js">await chatRequest(&#39;/contacts/&#39; + bob.id + &#39;/unblock&#39;, &#39;POST&#39;);
+</code></pre>
+<p>This removes Alice&#39;s whole relationship with Bob. It does not restore an accepted contact automatically. Add him again if desired. If Bob separately blocked Alice, his block still applies. <code>DELETE /contacts/:userId</code> also removes your block because it deletes that same relationship. Posting an accepted contact replaces your own blocked status as well.</p>
+</section>
+<section class="guide-section"><h2 id="10-create-and-manage-a-group">10. Create and manage a group</h2><p><strong>Availability:</strong> API. Use API/history and the WebSocket console for testing; the current UI is designed around direct chats.</p>
+<h3 id="create-a-group-as-alice">Create a group as Alice</h3><pre><code class="language-js">window.group = await chatRequest(&#39;/conversations/group&#39;, &#39;POST&#39;, {
+  name: &#39;Weekend plans&#39;,
+  userIds: [bob.id]
+});
+console.log(group.id, group.participants);
+</code></pre>
+<p>Alice is included automatically and becomes the creator. The request allows 1–99 unique user IDs; use IDs of other accounts. A group can therefore start with Alice and Bob. No invitation acceptance occurs. Repeating group creation creates a new group; group names/participant sets are not unique like direct conversations.</p>
+<h3 id="inspectlist-and-rename">Inspect/list and rename</h3><pre><code class="language-js">await chatRequest(&#39;/conversations&#39;);
+await chatRequest(&#39;/conversations/&#39; + group.id);
+await chatRequest(&#39;/conversations/&#39; + group.id, &#39;PATCH&#39;, {
+  name: &#39;Updated weekend plans&#39;,
+  avatarUrl: &#39;https://example.com/group.png&#39;
+});
+</code></pre>
+<p>Group name: 1–100 characters with nonwhitespace content. Group avatar uses the same HTTP/HTTPS URL constraints as profile avatars and can be cleared with <code>null</code>. Only the creator can update it. Direct conversations cannot be renamed by this endpoint.</p>
+<h3 id="add-charlie">Add Charlie</h3><p>Register Charlie in a third independent session first. In Alice&#39;s console:</p>
+<pre><code class="language-js">window.charlie = (await chatRequest(&#39;/users/search?q=charlie&#39;))
+  .find(user =&gt; user.username === &#39;charlie&#39;);
+if (!charlie) throw new Error(&#39;Register Charlie first&#39;);
+await chatRequest(&#39;/conversations/&#39; + group.id + &#39;/participants&#39;, &#39;POST&#39;, {
+  userIds: [charlie.id]
+});
+</code></pre>
+<p>Only the group creator can add participants. Existing members are skipped in ordinary sequential requests; total membership is limited to 100. All requested users must exist and be active. Added users can retrieve the entire conversation history, including messages before they joined. There is no separate group-created/member-added live notification; refetch the list to discover membership changes.</p>
+<h3 id="send-to-the-group">Send to the group</h3><pre><code class="language-js">await chatRequest(&#39;/conversations/&#39; + group.id + &#39;/messages&#39;, &#39;POST&#39;, {
+  content: &#39;Welcome everyone!&#39;, clientMessageId: crypto.randomUUID()
+});
+</code></pre>
+<p>All connected participant sockets receive the message. Nonmembers cannot view details/history or send into the group. Other members cannot rename it or add people. There is no leave/remove-member/delete-group/transfer-owner action.</p>
+</section>
+<section class="guide-section"><h2 id="11-reply-edit-delete-and-paginate-through-the-api">11. Reply, edit, delete, and paginate through the API</h2><h3 id="create-a-message-and-keep-its-result">Create a message and keep its result</h3><pre><code class="language-js">window.original = await chatRequest(&#39;/conversations/&#39; + direct.id + &#39;/messages&#39;, &#39;POST&#39;, {
+  content: &#39;Original message&#39;, clientMessageId: crypto.randomUUID()
+});
+console.log(original.id);
+</code></pre>
+<h3 id="reply">Reply</h3><pre><code class="language-js">window.reply = await chatRequest(&#39;/conversations/&#39; + direct.id + &#39;/messages&#39;, &#39;POST&#39;, {
+  content: &#39;Reply to the original&#39;,
+  clientMessageId: crypto.randomUUID(),
+  replyTo: original.id
+});
+</code></pre>
+<p><code>replyTo</code> must identify a nondeleted message in the same conversation. The backend saves the reference. The UI shows a quoted preview if the original is in loaded history, or “Earlier message” otherwise.</p>
+<h3 id="edit">Edit</h3><pre><code class="language-js">await chatRequest(&#39;/messages/&#39; + original.id, &#39;PATCH&#39;, {
+  content: &#39;Edited original message&#39;
+});
+</code></pre>
+<p>Only the sender can edit, except an already authorized admin who is also a conversation member. There is no ordinary-user admin role switch. Content follows the 1–4,000 character rule. Response has <code>editedAt</code>, and peers&#39; sockets receive <code>message:updated</code>. The UI consumes that event and updates the bubble live, including an edited label. There is no edit-history API or edit time window.</p>
+<h3 id="delete">Delete</h3><pre><code class="language-js">await chatRequest(&#39;/messages/&#39; + original.id, &#39;DELETE&#39;);
+</code></pre>
+<p>Same ownership rule. Response contains <code>deletedAt</code>; content becomes empty and attachments are cleared. Sockets receive <code>message:deleted</code>. History keeps the tombstone and existing replies keep their reference. There is no undo. Editing/deleting an already deleted message returns 409. The UI displays “Message deleted” and removes message actions.</p>
+<h3 id="verify-duplicate-safety">Verify duplicate safety</h3><pre><code class="language-js">window.retryPayload = { content: &#39;Send once&#39;, clientMessageId: crypto.randomUUID() };
+window.firstSend = await chatRequest(&#39;/conversations/&#39; + direct.id + &#39;/messages&#39;, &#39;POST&#39;, retryPayload);
+window.secondSend = await chatRequest(&#39;/conversations/&#39; + direct.id + &#39;/messages&#39;, &#39;POST&#39;, retryPayload);
+console.log(firstSend.id === secondSend.id); // true
+</code></pre>
+<p>Changing content, type, attachments, reply target, or conversation while reusing that sender&#39;s clientMessageId returns 409. Use a fresh UUID for a genuinely new message. An idempotent HTTP retry returns the existing result without another broadcast.</p>
+<h3 id="load-pages">Load pages</h3><pre><code class="language-js">window.page = await chatRequest(&#39;/conversations/&#39; + direct.id + &#39;/messages?limit=2&#39;);
+console.log(page.items, page.hasMore, page.nextCursor);
+if (page.hasMore) {
+  window.olderPage = await chatRequest(&#39;/conversations/&#39; + direct.id + &#39;/messages?limit=2&amp;cursor=&#39; + encodeURIComponent(page.nextCursor));
+  console.log(olderPage);
+}
+</code></pre>
+<p>Default page size is 50, allowed range 1–100. Items within each returned page are oldest-to-newest for display. Each next cursor loads messages older than the previous page. Stop when <code>hasMore</code> is false / <code>nextCursor</code> is null. Do not treat cursors as sequence numbers or modify them. <code>before</code> is an alias for the string cursor, used by the existing frontend.</p>
+<h3 id="imagefile-metadata-boundary">Image/file metadata boundary</h3><p>HTTP messages accept <code>type:&#39;image&#39;</code> or <code>&#39;file&#39;</code>, plus up to 10 metadata objects <code>{key,name,mimeType,size}</code>. Nonempty content is still required. Key ≤512 characters, name ≤255, MIME type ≤100, size 0–100,000,000. These are metadata validation limits; legacy arbitrary metadata does not create a file. Real uploads now use the separate encrypted chunk endpoints, with authenticated image/video rendering and downloads. Malware scanning and signed public URLs are not implemented. Voice notes use a separate authenticated endpoint and reserved <code>voice:</code> attachment keys; uploaded files reserve <code>media:</code> keys. These keys cannot be submitted through ordinary HTTP/WebSocket sends. Arbitrary legacy metadata alone does not make a downloadable file. Clients cannot submit <code>system</code> messages through the public message schema.</p>
+</section>
+<section class="guide-section"><h2 id="12-websocket-messaging-presence-typing-and-read-receipts">12. WebSocket messaging, presence, typing, and read receipts</h2><p><strong>Availability:</strong> backend events and browser integration. The app opens its own socket for messages, presence, typing, and read markers. The additional socket below is for inspecting/testing events.</p>
+<h3 id="connect--run-in-each-signed-in-users-console">Connect — run in each signed-in user&#39;s console</h3><pre><code class="language-js">window.testSocket = new WebSocket(&#39;ws://localhost:3000/api/ws&#39;);
+testSocket.addEventListener(&#39;open&#39;, () =&gt; console.log(&#39;Socket open&#39;));
+testSocket.addEventListener(&#39;message&#39;, event =&gt; console.log(&#39;EVENT&#39;, JSON.parse(event.data)));
+testSocket.addEventListener(&#39;close&#39;, event =&gt; console.log(&#39;Socket closed&#39;, event.code, event.reason));
+</code></pre>
+<p>Wait for <code>ready</code> before sending events. Browser authentication uses the access cookie. Direct backend path is <code>ws://localhost:3001/ws</code>; API clients may use a Bearer header at upgrade. No token should be put into the URL. The ready event includes IDs of connected users in your current conversation audience.</p>
+<p>A newly opened extra socket can fail if its access cookie expired: use the app/refresh flow in section 13 and reconnect. This manual test socket does not implement the app&#39;s automatic refresh/reconnect behavior.</p>
+<h3 id="ping-and-send">Ping and send</h3><pre><code class="language-js">testSocket.send(JSON.stringify({ type: &#39;ping&#39; }));
+// Expect: {type:&#39;pong&#39;}
+
+testSocket.send(JSON.stringify({
+  type: &#39;message:send&#39;, conversationId: direct.id,
+  content: &#39;Sent through WebSocket&#39;, clientMessageId: crypto.randomUUID()
+}));
+</code></pre>
+<p>Expect <code>message:new</code> after MongoDB persistence. <code>message.created</code> is also sent as a compatibility alias for the existing UI. Listen to one spelling, or deduplicate by message ID. WebSocket send uses optional <code>messageType</code> for text/image/file; HTTP uses <code>type</code>. Membership, payload, active session, and block rules still apply. An idempotent socket retry may not produce another event; retrieve HTTP history to reconcile it.</p>
+<h3 id="typing">Typing</h3><p>Run as Alice while Bob watches his console:</p>
+<pre><code class="language-js">testSocket.send(JSON.stringify({ type: &#39;typing:start&#39;, conversationId: direct.id }));
+// Bob receives typing:start. After 5 seconds without another start, typing:stop.
+testSocket.send(JSON.stringify({ type: &#39;typing:stop&#39;, conversationId: direct.id }));
+</code></pre>
+<p>The sender&#39;s user ID is included. Events go to other conversation participants, not the typing user&#39;s sockets. Repeated start refreshes the timeout. Final disconnection also clears that user&#39;s typing state. Typing is not saved. The message composer emits these events automatically while you type, then stops them after inactivity or send.</p>
+<h3 id="mark-conversation-read">Mark conversation read</h3><pre><code class="language-js">await chatRequest(&#39;/conversations/&#39; + direct.id + &#39;/read&#39;, &#39;POST&#39;);
+// Or:
+testSocket.send(JSON.stringify({ type: &#39;message:read&#39;, conversationId: direct.id }));
+</code></pre>
+<p>Saves your participant <code>lastReadAt</code> to server time and broadcasts <code>{type:&#39;message:read&#39;,conversationId,userId,readAt}</code>. Inspect conversation details to see the timestamp. This is a conversation-level marker; no per-message delivered/read calculation or visual read check is implemented. Opening an active chat or receiving a new message in that chat sends the socket read event (throttled). It records active-chat time; it does not prove every message was visually read.</p>
+<h3 id="editdelete-over-websocket">Edit/delete over WebSocket</h3><pre><code class="language-js">// Use an existing, nondeleted message you own, such as reply from section 11.
+testSocket.send(JSON.stringify({ type: &#39;message:edit&#39;, messageId: reply.id, content: &#39;Updated over socket&#39; }));
+// After observing message:updated:
+testSocket.send(JSON.stringify({ type: &#39;message:delete&#39;, messageId: reply.id }));
+</code></pre>
+<p>Observe <code>message:updated</code> / <code>message:deleted</code>. The same ownership and membership rules apply as HTTP. Invalid payloads and handler failures produce <code>error</code> events; an unauthenticated upgrade is rejected.</p>
+<h3 id="onlineoffline">Online/offline</h3><ol>
+<li>Establish Alice and Bob&#39;s conversation first.</li>
+<li>Keep Alice&#39;s event console open.</li>
+<li>Close <strong>all</strong> Bob tabs/windows and test sockets.</li>
+<li>Alice receives <code>presence:offline</code> after the server detects Bob&#39;s final disconnect.</li>
+<li>Reopen Bob and sign in if needed: Alice receives <code>presence:online</code> for his first connection.</li>
+<li>Opening/closing just one additional Bob socket does not toggle him offline if another remains.</li>
+</ol>
+<p>Calling <code>testSocket.close()</code> closes only that extra socket; the app&#39;s own socket is still open. Presence is sent to users sharing conversations; it is not a public global user directory. Ready snapshots/event delivery are best effort. Network loss may take time to detect. All presence/typing resets on backend restart and works with one instance only.</p>
+</section>
+<section class="guide-section"><h2 id="13-refresh-and-revoke-sessions">13. Refresh and revoke sessions</h2><h3 id="automatic-app-behavior">Automatic app behavior</h3><p>The default access lifetime is 15 minutes. When an app HTTP request returns 401, it tries refresh and retries once. An authenticated socket close also triggers refresh/reconnect. The server checks socket session validity every 15 seconds and on every event. Default refresh lifetime is seven days; successful rotation extends it. Revoked/expired refresh tokens require signing in again.</p>
+<h3 id="manual-refresh-without-printing-tokens">Manual refresh without printing tokens</h3><pre><code class="language-js">window.refreshResponse = await fetch(&#39;/api/v1/auth/refresh&#39;, {
+  method: &#39;POST&#39;, credentials: &#39;include&#39;,
+  headers: { &#39;Content-Type&#39;: &#39;application/json&#39; }, body: &#39;{}&#39;
+});
+console.log(refreshResponse.status); // 200 if valid
+</code></pre>
+<p>Cookies are updated automatically. Each refresh token is single-use and only its hash is stored. Independent simultaneous refresh attempts using the same old token can cause one to fail; serialize refresh requests. Do not log token response bodies or store tokens in localStorage.</p>
+<h3 id="sign-out-every-device">Sign out every device</h3><pre><code class="language-js">await chatRequest(&#39;/auth/logout-all&#39;, &#39;POST&#39;);
+location.reload();
+</code></pre>
+<p>All your sessions are revoked. Other devices lose authorization on their next protected action; sockets close when revalidated (normally within 15 seconds). Everyone must sign in again. Saved data remains. This action signs out the current browser too. There is no session-list/device-management UI or individual-session selector; logout affects current session, logout-all affects every session.</p>
+</section>
+<section class="guide-section"><h2 id="14-permissions-and-limits">14. Permissions and limits</h2><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unauthenticated private request</td>
+<td>401</td>
+</tr>
+<tr>
+<td>Someone else&#39;s conversation ID</td>
+<td>404 to avoid disclosing membership/details</td>
+</tr>
+<tr>
+<td>Malformed ID/body/cursor</td>
+<td>400</td>
+</tr>
+<tr>
+<td>Edit/delete another user&#39;s message</td>
+<td>403, except authorized admin member</td>
+</tr>
+<tr>
+<td>Rename/add participants as a noncreator</td>
+<td>403</td>
+</tr>
+<tr>
+<td>Send while block applies</td>
+<td>403</td>
+</tr>
+<tr>
+<td>Duplicate email/username or conflicting retry UUID</td>
+<td>409</td>
+</tr>
+<tr>
+<td>Edit/delete an already deleted message</td>
+<td>409</td>
+</tr>
+<tr>
+<td>Excessive requests</td>
+<td>429</td>
+</tr>
+<tr>
+<td>Unexpected server failure</td>
+<td>Generic 500 without stack trace</td>
+</tr>
+</tbody></table>
+<p>Current limits: HTTP 300 requests/minute per actual connection IP; auth login/register/refresh share an additional 30/minute per IP; WebSocket events 120/minute per user. These counters and presence are in memory and reset with the server. Users behind the same IP share HTTP/auth limits. History ≤100/page; conversation/contact listings ≤100; user search ≤20; groups ≤100 participants. Repeated quick testing can hit these limits: wait about a minute.</p>
+<p>Messages are permanently stored by default. A live broadcast occurs after the send transaction commits; no socket delivery guarantee or durable event replay exists. Refresh history to recover missed saved messages. MongoDB credentials never belong in frontend code. Cookies are HttpOnly, SameSite=Lax; production cookies also require HTTPS. Only the configured frontend Origin is permitted for browser requests.</p>
+</section>
+<section class="guide-section"><h2 id="15-complete-acceptance-checklist">15. Complete acceptance checklist</h2><p>Use these in order; API steps depend on the console setup and actual IDs.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Action</th>
+<th>Pass condition</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Start app and check health</td>
+<td>Landing page opens; Get started/Sign in reach app; health is ok</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Register Alice/Bob independently</td>
+<td>Different usernames shown in each sidebar footer</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Try duplicate email, then duplicate username</td>
+<td>Registration rejected</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Try wrong password, then sign in with username and with email</td>
+<td>Rejected, then both identity methods work</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Alice searches bo and selects Bob</td>
+<td>Direct chat opens</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Create direct again</td>
+<td>Same conversation ID/history</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Both send text</td>
+<td>Messages appear in both windows</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Open another Alice tab</td>
+<td>Bob&#39;s message appears in both Alice tabs</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Refresh browsers</td>
+<td>Saved messages remain</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Bob offline; Alice sends; Bob returns</td>
+<td>Bob retrieves saved message</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Stop backend; send; restart; retry</td>
+<td>Failed bubble can retry; no duplicate saved message</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Send &gt;50 messages gradually</td>
+<td>Earlier-page control loads older messages</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Search existing chats; clear filter</td>
+<td>List narrows and restores</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Toggle theme and reload</td>
+<td>Preference remains in that profile</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Narrow viewport</td>
+<td>Select-chat/back navigation works</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Update profile via API</td>
+<td>GET returns saved profile</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Add/list/remove contact</td>
+<td>One directional relationship, then absent</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Block Bob; try sends both ways</td>
+<td>Both rejected; old history still accessible</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Unblock</td>
+<td>Sends work if neither user retains a block</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Create/rename group; add Charlie</td>
+<td>Creator succeeds; ordinary member denied management</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Send group message</td>
+<td>Members receive; nonmember cannot read/send</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Create reply</td>
+<td>Saved replyTo equals original ID</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Edit/delete own message</td>
+<td>Updated timestamp/content, then tombstone</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Try editing Alice&#39;s message as Bob</td>
+<td>403</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Retry identical UUID and payload</td>
+<td>Same saved message ID</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Reuse UUID with changed content</td>
+<td>409</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Socket ping/typing/read</td>
+<td>pong, typing expiry, read event/timestamp</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Close all Bob sockets, then reconnect</td>
+<td>Alice observes offline, then online</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Request another conversation as outsider</td>
+<td>404</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Sign out current session</td>
+<td>Current session rejected; independent sessions remain</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Sign out all sessions</td>
+<td>Every session requires a new login</td>
+</tr>
+</tbody></table>
+</section>
+<section class="guide-section"><h2 id="16-troubleshooting-and-automated-tests">16. Troubleshooting and automated tests</h2><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check/action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>UI not reachable</td>
+<td>Keep <code>bun run dev</code> running; use <a href="http://localhost:3000">http://localhost:3000</a></td>
+</tr>
+<tr>
+<td>Port already in use</td>
+<td>Stop the other local process or align frontend/API configuration; Vite uses strict port 3000</td>
+</tr>
+<tr>
+<td>Startup fails</td>
+<td>Check required environment variables, Atlas username/password, IP allowlist, DNS/network, database permission</td>
+</tr>
+<tr>
+<td>Origin rejected</td>
+<td>Open localhost:3000, not 127.0.0.1 or a different port, unless FRONTEND_URL is changed to match</td>
+</tr>
+<tr>
+<td>Cannot find Bob</td>
+<td>Register him first; search username prefix ≥2 characters; click Search</td>
+</tr>
+<tr>
+<td>Both windows show Alice</td>
+<td>They share cookies; use a genuinely independent profile/private session</td>
+</tr>
+<tr>
+<td>New empty chat absent for Bob</td>
+<td>Refresh Bob&#39;s list or send the first message</td>
+</tr>
+<tr>
+<td>No group/contact/profile buttons</td>
+<td>Backend API feature; use console instructions above; message actions are beside saved bubbles</td>
+</tr>
+<tr>
+<td>API edit not visible in bubble</td>
+<td>Check Live connection; reload history to reconcile after an interruption</td>
+</tr>
+<tr>
+<td>Check icon mistaken for read receipt</td>
+<td>It means Saved only</td>
+</tr>
+<tr>
+<td>Presence stays online</td>
+<td>Another tab or manual test socket remains connected</td>
+</tr>
+<tr>
+<td>401 from console</td>
+<td>Sign in/refresh, then rerun helpers after reload</td>
+</tr>
+<tr>
+<td>Empty JSON or server-unavailable message</td>
+<td>Check API port 3001 and Atlas; client now handles empty/HTML responses and proxy returns JSON 503 when backend is down</td>
+</tr>
+<tr>
+<td>429 during testing</td>
+<td>Wait for the rate-limit window; avoid rapid bursts</td>
+</tr>
+<tr>
+<td>Need to create/manage a group</td>
+<td>Use the API; group names/counts display in chat, but management controls are not available</td>
+</tr>
+</tbody></table>
+<p>Run local checks from the repository root:</p>
+<pre><code class="language-sh">bun run check
+bun test
+bun run build
+</code></pre>
+<p>The default test command runs tests without connecting to Atlas. For the database/WebSocket integration suite, set <code>TEST_MONGODB_URI</code> in your shell to a test Atlas connection string, then:</p>
+<pre><code class="language-sh">cd /Users/NMH/Desktop/backend/chat-testing/apps/api
+CHAT_INTEGRATION=1 bun test --timeout 20000 src/integration.test.ts
+</code></pre>
+<p>The suite creates an isolated random <code>chat_test_...</code> database and drops only that database on cleanup. Its database user needs permission to create/drop test databases. Never use production credentials for tests. Detailed setup and API reference are also in <a href="#2-start-the-application" title="See repository README.md for more setup details">README.md</a>.</p>
+<h3 id="sign-in-request-shape-and-error-handling">Sign-in request shape and error handling</h3><p>Use <code>POST /api/v1/auth/login</code> with <code>{ &quot;identifier&quot;: &quot;alice&quot;, &quot;password&quot;: &quot;your-password&quot; }</code>; identifier also accepts email. Legacy <code>{email,password}</code> and <code>{username,password}</code> requests remain supported. Supply exactly one identity field. The UI validates before sending and checks the returned user/token structure. Invalid input returns JSON 400, incorrect credentials JSON 401, a database outage JSON 503 when the server is running, and an unavailable development API a proxy JSON 503. Empty/non-JSON failures show readable errors without calling <code>Response.json()</code> blindly. Login failures do not refresh/retry credentials automatically. The app serializes refresh within a tab and uses browser Web Locks where available to serialize rotating cookies across tabs.</p>
+</section></article><footer class="guide-footer"><span>Gather · A quieter place to keep in touch.<br>Generated from flow.md — the source of this guide.</span><a href="#main">Back to the top ↑</a></footer></main></div>
+<script>
+document.querySelectorAll('table').forEach(table=>{const wrapper=document.createElement('div');wrapper.className='table-wrap';wrapper.tabIndex=0;wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','Feature or workflow table, scroll horizontally for more');table.before(wrapper);wrapper.append(table);});
+document.querySelectorAll('pre').forEach(pre=>{const code=pre.querySelector('code');const button=document.createElement('button');button.className='copy';button.textContent='Copy';button.setAttribute('aria-label','Copy code example');button.onclick=async()=>{try{await navigator.clipboard.writeText(code.textContent);button.textContent='Copied ✓';}catch{button.textContent='Select to copy';}setTimeout(()=>button.textContent='Copy',1800);};pre.append(button);});
+const sections=[...document.querySelectorAll('.guide-section')];const links=[...document.querySelectorAll('.toc-link')];
+document.querySelector('#search').addEventListener('input',event=>{const query=event.target.value.trim().toLowerCase();let shown=0;sections.forEach((section,index)=>{const match=!query||section.textContent.toLowerCase().includes(query);section.hidden=!match;links[index].hidden=!match;if(match)shown++;});document.querySelector('.no-results').style.display=shown?'none':'block';});
+const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){links.forEach(link=>link.classList.toggle('active',link.hash==='#'+entry.target.querySelector('h2').id));}},{rootMargin:'-85px 0px -65% 0px'});sections.forEach(section=>observer.observe(section));
+document.querySelector('#theme').onclick=()=>{const dark=document.documentElement.classList.toggle('dark');localStorage.setItem('theme',dark?'dark':'light');};
+document.querySelectorAll('.mobile-nav a').forEach(link=>link.addEventListener('click',()=>document.querySelector('.mobile-nav').open=false));
+</script></body></html>

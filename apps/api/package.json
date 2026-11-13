@@ -1,0 +1,20 @@
+{
+  "name": "@chat/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@chat/contracts": "workspace:*",
+    "elysia": "^1.4.0",
+    "jose": "^6.2.17",
+    "mongodb": "^6.0.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  }
+}

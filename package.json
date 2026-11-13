@@ -1,0 +1,22 @@
+{
+  "name": "chat",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --parallel --filter '@chat/*' dev",
+    "build": "bun run guide && bun run --filter @chat/web build",
+    "check": "bun run --filter '*' typecheck",
+    "test": "bun test",
+    "guide": "bun scripts/build-guide.ts",
+    "dev:api": "bun run --filter @chat/api dev",
+    "dev:web": "bun run --filter @chat/web dev",
+    "dev:lan": "bun scripts/dev-lan.ts",
+    "test:realtime": "bun scripts/realtime-proxy-smoke.ts"
+  },
+  "devDependencies": {
+    "marked": "^18.2.0"
+  }
+}
