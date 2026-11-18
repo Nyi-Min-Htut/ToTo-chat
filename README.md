@@ -25,8 +25,6 @@ bun run dev
 
 Bun loads `apps/api/.env` when running from that package. Startup validates configuration and initializes indexes; database failures stop startup without printing credentials. No service is deployed by these commands.
 
-For the Railway API service, use the repository root as the service root so the shared workspace packages are available. Set the custom Start Command to `bun run --filter @chat/api start` and supply the API environment variables through the service's Variables settings. The start script enables production mode and listens on Railway's `PORT` after the database connection and index initialization complete.
-
 | Variable | Purpose/default |
 | --- | --- |
 | NODE_ENV | development, test, or production |
@@ -40,18 +38,21 @@ For the Railway API service, use the repository root as the service root so the 
 | FILE_ENCRYPTION_KEY | Required in production: 64 hex characters (32 bytes); back up separately from the database |
 | FRONTEND_URL | http://localhost:3000; exact allowed browser origin |
 
-## Railway frontend
+## Deploy to Railway from GitHub
 
-Use the repository root as the frontend service's Root Directory so Railway can install the Bun workspace and resolve `@chat/contracts`. Configure the frontend service with these commands:
+Connect the same `chat-testing` GitHub repository and branch to two services in one Railway project. Name the services `api` and `web`. Set each service's Root Directory to `/` and clear old custom Build Commands and Dockerfile overrides so Railway detects the root `Dockerfile`. The image builds the Bun workspace, including the production website and shared packages.
 
-| Setting | Command |
-| --- | --- |
-| Build Command | `bun run --filter=@chat/web build` |
-| Start Command | `bun run --filter=@chat/web start` |
+| Railway setting | `api` service | `web` service |
+| --- | --- | --- |
+| Start Command | Clear the override to use the Dockerfile default | `bun apps/web/serve.mjs` |
+| Healthcheck Path | `/health/ready` | `/api/v1/health` |
+| Public Networking | Optional | Generate a Railway domain or attach your custom domain |
 
-The production server serves `apps/web/dist` on `0.0.0.0` using Railway's `PORT`. Direct navigation to Vue Router paths such as `/app` serves `index.html`.
+1. In `api` variables set `PORT=3001`, `HOST=::` for Railway private networking, and `FRONTEND_URL=https://<your-web-domain>`. Set `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `FILE_ENCRYPTION_KEY`. Generate a new encryption key with `openssl rand -hex 32` for a fresh deployment. Retain the existing key when reusing a database that already contains encrypted uploads.
+2. In `web` variables set `API_PROXY_TARGET=http://api.railway.internal:3001`. Replace `api` if you chose a different service name. Remove stale web port and domain target-port overrides, or set them to the same port. The browser uses the frontend domain for HTTP, media, and WebSocket requests.
+3. Make sure MongoDB Atlas allows the API deployment's outbound IP under Network Access and the database user can initialize indexes. Deploy the API and then the web service. Open `/app` on the web domain to verify sign-in and chat. Use one API replica because presence and rate limits are in memory.
 
-Set `API_PROXY_TARGET` in the frontend service's Variables to the reachable HTTP(S) origin of the API service, without the `/api` suffix. The browser continues to use same-origin `/api` URLs for HTTP, media, and WebSockets. The API's existing `FRONTEND_URL` must match the public HTTPS origin of the frontend.
+In Railway, open the service's deployment and check **Build Logs** for image build failures and **Deploy Logs** for runtime errors. Structured runtime entries include `module` and `event` for API startup, HTTP, WebSocket, media, and frontend proxy failures. Filter by a module with a query such as `@module:web.proxy`. Browser-only failures can be inspected in the browser developer tools.
 
 The earlier implementation updated the local configuration to use `chat_application` and generated missing JWT secrets without printing them. Existing legacy database records are preserved in their original database. The new document/session schema is not a migration of the previous Redis-based application's data. Do not point it at old collections without a separate data/index migration.
 

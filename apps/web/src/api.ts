@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 const unavailable =
-  "The chat server is unavailable. Make sure the API is running on port 3001, then try again.";
+  "The chat server is unavailable. Please try again shortly.";
 export type ApiTransport = (
   input: RequestInfo | URL,
   init?: RequestInit,

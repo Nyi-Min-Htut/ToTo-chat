@@ -3,21 +3,27 @@ import { createServer, request as requestHttp } from "node:http";
 import { request as requestHttps } from "node:https";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { logError } from "../api/src/log.ts";
+
+function startupFailure(diagnostic) {
+  logError("web", "startup", undefined, { diagnostic });
+  process.exit(1);
+}
 
 const port = Number(process.env.PORT);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error("PORT must be an integer between 1 and 65535");
+  startupFailure("PORT must be an integer between 1 and 65535");
 }
 
 const dist = fileURLToPath(new URL("./dist", import.meta.url));
 const index = Bun.file(resolve(dist, "index.html"));
-if (!(await index.exists())) throw new Error("Run the web build before starting the server");
+if (!(await index.exists())) startupFailure("Run the web build before starting the server");
 
 const target = process.env.API_PROXY_TARGET;
 const upstream = target ? URL.parse(target) : null;
 if (target && (!upstream || !["http:", "https:"].includes(upstream.protocol) ||
     upstream.username || upstream.password || upstream.pathname !== "/" || upstream.search || upstream.hash)) {
-  throw new Error("API_PROXY_TARGET must be an HTTP(S) origin");
+  startupFailure("API_PROXY_TARGET must be an HTTP(S) origin");
 }
 
 function proxyRequest(req, url) {
@@ -34,17 +40,31 @@ function apiError(res, status, message) {
   res.end(JSON.stringify({ error: message, code: status }));
 }
 
-const server = createServer(async (req, res) => {
+if (!upstream && process.env.NODE_ENV === "production") {
+  startupFailure("Set API_PROXY_TARGET to the API service origin");
+}
+
+async function serve(req, res) {
+  res.on("finish", () => {
+    if (res.statusCode >= 400) {
+      logError("web.http", "response", undefined, { status: res.statusCode, method: req.method });
+    }
+  });
   const url = new URL(req.url, "http://localhost");
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
     if (!upstream) return apiError(res, 503, "The API upstream is not configured");
     const outgoing = proxyRequest(req, url);
     outgoing.on("response", response => {
       res.writeHead(response.statusCode, response.rawHeaders);
-      response.on("error", error => res.destroy(error));
+      response.on("error", error => {
+        logError("web.proxy", "response", error);
+        res.destroy(error);
+      });
       response.pipe(res);
     });
-    outgoing.on("error", () => {
+    outgoing.on("error", error => {
+      if (res.destroyed) return;
+      logError("web.proxy", "request", error, { status: 502, method: req.method });
       if (res.headersSent) res.destroy();
       else apiError(res, 502, "The API upstream is unavailable");
     });
@@ -84,13 +104,27 @@ const server = createServer(async (req, res) => {
       ? "public, max-age=31536000, immutable" : "no-cache",
   });
   if (req.method === "HEAD") res.end();
-  else createReadStream(file.name).on("error", error => res.destroy(error)).pipe(res);
+  else createReadStream(file.name).on("error", error => {
+    logError("web.static", "stream", error);
+    res.destroy(error);
+  }).pipe(res);
+}
+
+const server = createServer((req, res) => {
+  serve(req, res).catch(error => {
+    logError("web", "request", error, { status: 500, method: req.method });
+    if (res.headersSent) res.destroy();
+    else apiError(res, 500, "Internal server error");
+  });
 });
 
 server.on("upgrade", (req, socket, head) => {
   const url = new URL(req.url, "http://localhost");
   if (url.pathname !== "/api/ws" || !upstream) {
     const status = url.pathname === "/api/ws" ? "503 Service Unavailable" : "404 Not Found";
+    logError("web.websocket", "route.rejected", undefined, {
+      status: url.pathname === "/api/ws" ? 503 : 404,
+    });
     socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     return;
   }
@@ -104,21 +138,35 @@ server.on("upgrade", (req, socket, head) => {
     socket.write(`HTTP/1.1 101 Switching Protocols\r\n${headers.join("\r\n")}\r\n\r\n`);
     if (upstreamHead.length) socket.write(upstreamHead);
     if (head.length) peer.write(head);
-    peer.on("error", () => socket.destroy());
+    peer.on("error", error => {
+      logError("web.websocket", "upstream.socket", error);
+      socket.destroy();
+    });
     peer.on("close", () => socket.destroy());
     socket.on("close", () => peer.destroy());
     socket.pipe(peer).pipe(socket);
   });
   outgoing.on("response", response => {
+    logError("web.websocket", "upstream.rejected", undefined, { status: response.statusCode });
     response.resume();
     socket.end(`HTTP/1.1 ${response.statusCode} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   });
-  outgoing.on("error", () => {
+  outgoing.on("error", error => {
+    if (socket.destroyed) return;
+    logError("web.websocket", "upgrade", error, { status: 502 });
     socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
   });
-  socket.on("error", () => socket.destroy());
+  socket.on("error", error => {
+    logError("web.websocket", "client.socket", error);
+    socket.destroy();
+  });
   socket.on("close", () => outgoing.destroy());
   outgoing.end();
+});
+
+server.on("error", error => {
+  logError("web", "listen", error);
+  process.exitCode = 1;
 });
 
 server.listen(port, "0.0.0.0", () => console.log(`Web frontend listening on 0.0.0.0:${port}`));

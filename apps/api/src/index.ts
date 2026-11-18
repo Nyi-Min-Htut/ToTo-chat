@@ -1,7 +1,8 @@
 import { startupDiagnostic } from "./errors";
-import { config } from "./config";
+import { ConfigurationError, logError } from "./log";
 let database: typeof import("./database") | undefined;
 try {
+  const { config } = await import("./config");
   database = await import("./database");
   const { connect, mongo } = database;
   const { createApp } = await import("./app");
@@ -12,17 +13,32 @@ try {
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    await app.stop(true);
-    await mongo.close();
+    try {
+      await app.stop(true);
+    } catch (error) {
+      process.exitCode = 1;
+      logError("api", "shutdown.server", error);
+    } finally {
+      try {
+        await mongo.close();
+      } catch (error) {
+        process.exitCode = 1;
+        logError("api", "shutdown.database", error);
+      }
+    }
   };
   process.on("SIGINT", () => void shutdown());
   process.on("SIGTERM", () => void shutdown());
 } catch (error) {
   process.exitCode = 1;
-  console.error(startupDiagnostic(error, config.MONGODB_URI));
+  logError("api", "startup", error, {
+    diagnostic: error instanceof ConfigurationError
+      ? error.message
+      : startupDiagnostic(error, process.env.MONGODB_URI ?? ""),
+  });
   try {
     await database?.mongo.close();
   } catch (closeError) {
-    console.error("MongoDB cleanup failed.", startupDiagnostic(closeError, config.MONGODB_URI));
+    logError("api", "startup.cleanup", closeError);
   }
 }

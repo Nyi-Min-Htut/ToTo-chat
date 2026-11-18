@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ConfigurationError } from "./log";
+
 const configSchema = z.object({
   FILE_ENCRYPTION_KEY: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
@@ -25,15 +27,15 @@ if (!parsed.success) {
   const fields = [
     ...new Set(parsed.error.issues.map((issue) => issue.path.join("."))),
   ];
-  throw new Error(
+  throw new ConfigurationError(
     `Invalid API environment variables: ${fields.join(", ")}. Check apps/api/.env and .env.example.`,
   );
 }
 export const config = parsed.data;
 if (config.NODE_ENV === "production" && !config.FRONTEND_URL.startsWith("https://"))
-  throw new Error("Production FRONTEND_URL must use HTTPS");
+  throw new ConfigurationError("Production FRONTEND_URL must use HTTPS");
 if (config.NODE_ENV === "production" && !config.FILE_ENCRYPTION_KEY)
-  throw new Error("Production requires FILE_ENCRYPTION_KEY (64 hexadecimal characters)");
+  throw new ConfigurationError("Production requires FILE_ENCRYPTION_KEY (64 hexadecimal characters)");
 export function duration(value: string) {
   return (
     Number(value.slice(0, -1)) *

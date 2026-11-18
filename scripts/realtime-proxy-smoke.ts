@@ -1,13 +1,16 @@
-// Real Elysia/JWT/WebSocket + Vite proxy, with isolated in-memory database fixtures.
+// Real Elysia/JWT/WebSocket + web proxy, with isolated in-memory database fixtures.
 // Runs separately so module mocks cannot affect unit tests or the developer's API.
 import { mock } from 'bun:test';
 import { createRequire } from 'node:module';
+const production = process.argv.includes('--production');
 const requireApi = createRequire(new URL('../apps/api/package.json', import.meta.url));
 const { ObjectId } = await import(requireApi.resolve('mongodb'));
 const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('probe') });
 const port = probe.port!; await probe.stop(true);
 Object.assign(process.env, {
-  NODE_ENV: 'development', FRONTEND_URL: `http://192.0.2.10:${port}`,
+  NODE_ENV: production ? 'production' : 'development',
+  FRONTEND_URL: production ? 'https://chat.example.test' : `http://192.0.2.10:${port}`,
+  FILE_ENCRYPTION_KEY: '01'.repeat(32),
   MONGODB_URI: 'mongodb://127.0.0.1:1/unused',
   JWT_ACCESS_SECRET: 'isolated-websocket-access-key-at-least-32',
   JWT_REFRESH_SECRET: 'isolated-websocket-refresh-key-at-least-32',
@@ -33,20 +36,24 @@ mock.module('../apps/api/src/database', () => ({
   messages: {}, contacts: {}, mongo: {},
 }));
 const { createApp } = await import('../apps/api/src/app');
-const { createSession } = await import('../apps/api/src/auth');
+const { createSession, cookieName, refreshCookie } = await import('../apps/api/src/auth');
 const { SignJWT } = await import(requireApi.resolve('jose'));
-const app = createApp().listen({ hostname: '127.0.0.1', port: 0 });
-const api = `http://127.0.0.1:${app.server!.port}`;
-const origin = `http://localhost:${port}`;
-const child = Bun.spawn(['bun', './node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', String(port)], {
+const app = createApp().listen({ hostname: production ? '::' : '127.0.0.1', port: 0 });
+const api = `http://${production ? '[::1]' : '127.0.0.1'}:${app.server!.port}`;
+const web = `http://localhost:${port}`;
+const origin = production ? process.env.FRONTEND_URL! : web;
+const command = production
+  ? ['bun', 'serve.mjs']
+  : ['bun', './node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', String(port)];
+const child = Bun.spawn(command, {
   cwd: new URL('../apps/web', import.meta.url).pathname,
-  env: { ...process.env, API_PROXY_TARGET: api }, stdout: 'ignore', stderr: 'pipe',
+  env: { ...process.env, API_PROXY_TARGET: api, PORT: String(port) }, stdout: 'ignore', stderr: 'inherit',
 });
 const sockets: WebSocket[] = [];
 function assert(value: unknown, label: string) { if (!value) throw new Error(label); console.log(`PASS ${label}`); }
 function ready(access: string, from = origin) {
   return new Promise<WebSocket>((resolve, reject) => {
-    const socket = new WebSocket(`ws://localhost:${port}/api/ws`, { headers: { Origin: from, Cookie: `access=${access}` } });
+    const socket = new WebSocket(`ws://localhost:${port}/api/ws`, { headers: { Origin: from, Cookie: `${cookieName}=${access}` } });
     sockets.push(socket);
     const timer = setTimeout(() => { socket.close(); reject(new Error('Socket handshake timed out')); }, 5000);
     socket.onmessage = event => { if (JSON.parse(String(event.data)).type === 'ready') { clearTimeout(timer); resolve(socket); } };
@@ -57,16 +64,20 @@ function ready(access: string, from = origin) {
 try {
   let running = false;
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(origin, { signal: AbortSignal.timeout(300) })).ok) { running = true; break; } } catch {}
+    try { if ((await fetch(web, { signal: AbortSignal.timeout(300) })).ok) { running = true; break; } } catch {}
     await Bun.sleep(100);
   }
-  assert(running, 'isolated Vite proxy starts');
+  assert(running, 'isolated web proxy starts');
+  if (production) {
+    assert((await fetch(`${web}/app`)).ok, 'production serves the SPA on direct navigation');
+    assert((await fetch(`${web}/api/v1/health`)).ok, 'Railway web readiness reaches the API');
+  }
   const tokens = await createSession(account._id);
-  const responseList = await fetch(`${origin}/api/conversations`, { headers: { Origin: origin, Cookie: `access=${tokens.accessToken}` } });
+  const responseList = await fetch(`${web}/api/conversations`, { headers: { Origin: origin, Cookie: `${cookieName}=${tokens.accessToken}` } });
   const list = await responseList.json() as any[];
   assert(responseList.ok && list.length === 50 && peerLookups === 1 && list[0].peer.username === 'peer', '50 conversations use one peer-profile lookup');
   const socket = await ready(tokens.accessToken);
-  assert(socket.readyState === WebSocket.OPEN, 'LAN-configured API accepts authenticated localhost WebSocket through Vite');
+  assert(socket.readyState === WebSocket.OPEN, 'API accepts authenticated WebSocket through web proxy');
   const pong = new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('No pong')), 3000);
     socket.onmessage = event => { if (JSON.parse(String(event.data)).type === 'pong') { clearTimeout(timer); resolve(); } };
@@ -80,7 +91,7 @@ try {
   await Bun.sleep(1200);
   rejected = false; try { await ready(expired); } catch { rejected = true; }
   assert(rejected, 'expired access cookie rejects upgrade');
-  const response = await fetch(`${origin}/api/auth/refresh`, { method: 'POST', headers: { Origin: origin, Cookie: `refresh=${tokens.refreshToken}`, 'Content-Type': 'application/json' }, body: '{}' });
+  const response = await fetch(`${web}/api/auth/refresh`, { method: 'POST', headers: { Origin: origin, Cookie: `${refreshCookie}=${tokens.refreshToken}`, 'Content-Type': 'application/json' }, body: '{}' });
   assert(response.ok, 'rotating refresh works through the same proxy origin');
   const renewed = await response.json() as { accessToken: string };
   assert((await ready(renewed.accessToken)).readyState === WebSocket.OPEN, 'renewed cookie restores WebSocket connection');

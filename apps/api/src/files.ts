@@ -1,3 +1,4 @@
+import { logError } from "./log";
 import { Binary, ObjectId } from 'mongodb';
 import { createHash, hkdfSync } from 'node:crypto';
 import { db, users, messages, mongo } from './database';
@@ -158,7 +159,10 @@ export async function downloadFile(messageId: ObjectId, userId: ObjectId, reques
         const start = next === startChunk ? range.start % FILE_CHUNK_SIZE : 0;
         const end = next === endChunk ? range.end % FILE_CHUNK_SIZE + 1 : data.length;
         next++; controller.enqueue(new Uint8Array(data.subarray(start, end)));
-      } catch (error) { controller.error(error); }
+      } catch (error) {
+        logError("api.files", "download.stream", error);
+        controller.error(error);
+      }
     },
   });
   const inline = new URL(request.url).searchParams.get('inline') === '1' && /^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm))$/.test(attachment.mimeType);

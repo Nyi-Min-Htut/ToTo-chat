@@ -1,6 +1,7 @@
 import type { ElysiaWS } from "elysia/ws";
 import type { Static } from "elysia";
 import { ZodError } from "zod";
+import { logError } from "./log";
 import { databaseUnavailable } from "./errors";
 import { Elysia } from "elysia";
 import { authenticate, HttpError, requireOrigin, isAllowedOrigin } from "./auth";
@@ -31,6 +32,7 @@ export function createApp() {
     backpressureLimit: 1024 * 1024,
     closeOnBackpressureLimit: true,
     error() {
+      logError("api.websocket", "validation", undefined, { status: 400 });
       return {
         type: "error",
         error: { code: 400, message: "Invalid WebSocket event" },
@@ -49,7 +51,8 @@ export function createApp() {
           try {
             await authenticate(ws.data.request);
             ws.ping();
-          } catch {
+          } catch (error) {
+            logError("api.websocket", "heartbeat", error);
             ws.close(1008, "Session expired");
           }
         }, 15000);
@@ -65,7 +68,8 @@ export function createApp() {
           type: "ready",
           onlineUserIds: audience.filter((id) => presence.online(id)),
         });
-      } catch {
+      } catch (error) {
+        logError("api.websocket", "open", error);
         ws.close(1008, "Please sign in");
       }
     },
@@ -114,6 +118,7 @@ export function createApp() {
           }
         }
       } catch (e) {
+        logError("api.websocket", "message", e);
         ws.send({
           type: "error",
           error: {
@@ -144,8 +149,8 @@ export function createApp() {
             await conversationRepository.audience(objectId(socket.userId)),
             { type: "presence:offline", userId: socket.userId },
           );
-        } catch {
-          /* Database unavailable during shutdown. */
+        } catch (error) {
+          logError("api.websocket", "close", error);
         }
       }
     },
@@ -184,7 +189,7 @@ export function createApp() {
         throw new HttpError(429, "Too many requests");
       }
     })
-    .onError(({ error, code, set }) => {
+    .onError(({ error, code, set, request }) => {
       const status =
         error instanceof HttpError
           ? error.status
@@ -199,6 +204,7 @@ export function createApp() {
                 : code === "NOT_FOUND"
                   ? 404
                   : 500;
+      logError("api.http", "request", error, { status, method: request.method });
       set.status = status;
       return {
         error:

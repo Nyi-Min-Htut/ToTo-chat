@@ -1,3 +1,4 @@
+import { logError } from "./log";
 // Replace this interface with a distributed adapter when running multiple instances.
 export interface PresenceAdapter {
   broadcast(users: string[], event: unknown): void;
@@ -22,8 +23,8 @@ export class MemoryPresence implements PresenceAdapter {
       for (const send of this.listeners.get(id) ?? []) {
         try {
           send(event);
-        } catch {
-          /* Socket close performs cleanup. */
+        } catch (error) {
+          logError("api.realtime", "broadcast", error);
         }
       }
   }

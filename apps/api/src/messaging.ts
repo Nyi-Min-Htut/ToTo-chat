@@ -1,3 +1,4 @@
+import { logError } from "./log";
 import { getSticker, stickerSchema, type Sticker, reactionEmoji } from "@chat/contracts";
 import { ObjectId } from "mongodb";
 import {
@@ -238,11 +239,11 @@ export async function changeMessage(
     for (const attachment of m.attachments) {
       if (/^media:[a-f0-9]{24}$/.test(attachment.key)) {
         try { await (await import("./files")).removeStoredFile(objectId(attachment.key.slice(6))); }
-        catch { console.warn("Deleted attachment is inaccessible; cleanup will need retry."); }
+        catch (error) { logError("api.messaging", "attachment.cleanup", error); }
       }
       if (/^voice:[a-f0-9]{24}$/.test(attachment.key)) {
         try { await (await import("./database")).db.collection("voice_clips").deleteOne({ _id: objectId(attachment.key.slice(6)) }); }
-        catch { console.warn("Deleted voice message is inaccessible; stored clip cleanup failed."); }
+        catch (error) { logError("api.messaging", "voice.cleanup", error); }
       }
     }
   }
