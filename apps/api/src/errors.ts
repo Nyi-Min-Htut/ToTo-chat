@@ -20,16 +20,15 @@ export function databaseUnavailable(error: unknown) {
       [6, 7, 89, 91, 11600, 11602, 13435].includes(Number(error.code)))
   );
 }
-/** Log error codes/categories only; driver messages may contain credentials or host details. */
-export function startupDiagnostic(error: unknown) {
+function startupHint(error: unknown) {
   if (error instanceof MongoServerSelectionError)
     return "MongoDB connection failed. Check Atlas cluster availability, Network Access IP allowlist, and TLS/network connectivity.";
   if (error instanceof MongoNetworkError)
     return "MongoDB network connection failed. Check DNS, network access, and Atlas availability.";
   if (error instanceof MongoServerError && Number(error.code) === 18)
-    return "MongoDB authentication failed. Check the database username/password in apps/api/.env.";
+    return "MongoDB authentication failed. Check the database credentials in MONGODB_URI.";
   if (error instanceof MongoServerError && Number(error.code) === 13)
-    return "MongoDB permission denied. Grant the database user access to chat_application and index creation.";
+    return "MongoDB permission denied. Check access to the configured database and permission to create indexes.";
   if (
     error instanceof MongoServerError &&
     [85, 86, 11000].includes(Number(error.code))
@@ -43,4 +42,36 @@ export function startupDiagnostic(error: unknown) {
   )
     return "The API port is already in use. Stop the other API process or check PORT in apps/api/.env.";
   return "API startup failed. Check environment configuration and database access.";
+}
+
+export function startupDiagnostic(error: unknown, mongoUri: string) {
+  const hint = startupHint(error);
+  if (!(error instanceof Error)) return hint;
+
+  const secrets: string[] = [];
+  const authority = mongoUri.replace(/^mongodb(?:\+srv)?:\/\//i, "").split(/[/?#]/, 1)[0] ?? "";
+  const delimiter = authority.lastIndexOf("@");
+  if (delimiter !== -1) {
+    const credentials = authority.slice(0, delimiter);
+    const separator = credentials.indexOf(":");
+    const fields = separator === -1
+      ? [credentials]
+      : [credentials.slice(0, separator), credentials.slice(separator + 1)];
+    for (const field of fields) {
+      secrets.push(field);
+      try {
+        secrets.push(decodeURIComponent(field));
+      } catch {
+        // An invalid escape can be the reason the driver rejected the URI.
+      }
+    }
+  }
+
+  let details = `${error.name}: ${error.message}`;
+  if (mongoUri) details = details.replaceAll(mongoUri, "[redacted]");
+  details = details.replace(/mongodb(?:\+srv)?:\/\/\S*/gi, "[redacted]");
+  for (const secret of secrets.sort((a, b) => b.length - a.length)) {
+    if (secret) details = details.replaceAll(secret, "[redacted]");
+  }
+  return `${hint} ${details.replace(/\s+/g, " ").trim()}`;
 }

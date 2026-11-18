@@ -1,8 +1,10 @@
 import { startupDiagnostic } from "./errors";
 import { config } from "./config";
-import { connect, mongo } from "./database";
-import { createApp } from "./app";
+let database: typeof import("./database") | undefined;
 try {
+  database = await import("./database");
+  const { connect, mongo } = database;
+  const { createApp } = await import("./app");
   await connect();
   const app = createApp().listen({ hostname: config.HOST, port: config.PORT });
   console.log(`Chat API listening on port ${config.PORT}`);
@@ -16,7 +18,11 @@ try {
   process.on("SIGINT", () => void shutdown());
   process.on("SIGTERM", () => void shutdown());
 } catch (error) {
-  console.error(startupDiagnostic(error));
-  await mongo.close();
   process.exitCode = 1;
+  console.error(startupDiagnostic(error, config.MONGODB_URI));
+  try {
+    await database?.mongo.close();
+  } catch (closeError) {
+    console.error("MongoDB cleanup failed.", startupDiagnostic(closeError, config.MONGODB_URI));
+  }
 }

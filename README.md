@@ -25,6 +25,8 @@ bun run dev
 
 Bun loads `apps/api/.env` when running from that package. Startup validates configuration and initializes indexes; database failures stop startup without printing credentials. No service is deployed by these commands.
 
+For the Railway API service, use the repository root as the service root so the shared workspace packages are available. Set the custom Start Command to `bun run --filter @chat/api start` and supply the API environment variables through the service's Variables settings. The start script enables production mode and listens on Railway's `PORT` after the database connection and index initialization complete.
+
 | Variable | Purpose/default |
 | --- | --- |
 | NODE_ENV | development, test, or production |
@@ -37,6 +39,19 @@ Bun loads `apps/api/.env` when running from that package. Startup validates conf
 | JWT_REFRESH_EXPIRES_IN | 7d |
 | FILE_ENCRYPTION_KEY | Required in production: 64 hex characters (32 bytes); back up separately from the database |
 | FRONTEND_URL | http://localhost:3000; exact allowed browser origin |
+
+## Railway frontend
+
+Use the repository root as the frontend service's Root Directory so Railway can install the Bun workspace and resolve `@chat/contracts`. Configure the frontend service with these commands:
+
+| Setting | Command |
+| --- | --- |
+| Build Command | `bun run --filter=@chat/web build` |
+| Start Command | `bun run --filter=@chat/web start` |
+
+The production server serves `apps/web/dist` on `0.0.0.0` using Railway's `PORT`. Direct navigation to Vue Router paths such as `/app` serves `index.html`.
+
+Set `API_PROXY_TARGET` in the frontend service's Variables to the reachable HTTP(S) origin of the API service, without the `/api` suffix. The browser continues to use same-origin `/api` URLs for HTTP, media, and WebSockets. The API's existing `FRONTEND_URL` must match the public HTTPS origin of the frontend.
 
 The earlier implementation updated the local configuration to use `chat_application` and generated missing JWT secrets without printing them. Existing legacy database records are preserved in their original database. The new document/session schema is not a migration of the previous Redis-based application's data. Do not point it at old collections without a separate data/index migration.
 

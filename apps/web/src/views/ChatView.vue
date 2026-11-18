@@ -163,6 +163,35 @@ const title = (thread: Thread) =>
   thread.type === "vault" ? "My devices" : thread.type === "group"
     ? thread.name || "Group conversation"
     : thread.peer.username;
+const notification = ref<Message>();
+const notificationTitle = computed(() => {
+  const thread = threads.data.value?.find(t => t.id === notification.value?.conversationId);
+  return thread ? title(thread) : "New message";
+});
+const notificationPreview = computed(() => {
+  const message = notification.value;
+  if (!message) return "";
+  if (message.sticker) return "Sent a sticker";
+  if (!message.text.trim() && message.attachments?.length) return "Sent an attachment";
+  return message.text;
+});
+const initialTabTitle = document.title;
+let backgroundMessages = 0;
+function clearBackgroundNotifications() {
+  if (backgroundMessages === 0) return;
+  backgroundMessages = 0;
+  document.title = initialTabTitle;
+}
+function notifyMessage(message: Message) {
+  if (!me.data.value || message.senderId === me.data.value.id) return;
+  if (document.hidden) {
+    backgroundMessages++;
+    document.title = `(${backgroundMessages}) ${initialTabTitle}`;
+  } else if (message.conversationId === activeId.value) {
+    return;
+  }
+  notification.value = message;
+}
 const history = useQuery({
   queryKey: computed(() => ["messages", activeId.value]),
   queryFn: () =>
@@ -646,6 +675,8 @@ function markRead() {
 }
 function disconnect() {
   stopped = true;
+  notification.value = undefined;
+  clearBackgroundNotifications();
   connectionGeneration++;
   clearTimeout(refreshThreadsTimer);
   refreshThreadsTimer = undefined;
@@ -691,6 +722,7 @@ function connect() {
       const message = parsed.data;
       const shouldScroll = nearBottom();
       mergeMessage(message);
+      notifyMessage(message);
       pending.value = pending.value.filter(
         (m) => m.clientMessageId !== message.clientMessageId,
       );
@@ -781,7 +813,8 @@ watch(
   },
   { immediate: true },
 );
-watch(activeId, (_id, old) => {
+watch(activeId, (id, old) => {
+  if (notification.value?.conversationId === id) notification.value = undefined;
   if (old) socketSend({ type: "typing:stop", conversationId: old });
   emojiOpen.value = false;
   stickersOpen.value = false;
@@ -811,6 +844,7 @@ watch(
   },
 );
 function resumeConnection() {
+  if (!document.hidden) clearBackgroundNotifications();
   if (stopped || document.hidden || !navigator.onLine || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
   clearTimeout(reconnect);
   connect();
@@ -972,6 +1006,21 @@ onUnmounted(() => {
     <footer class="auth-foot">LESS NOISE. MORE YOU.</footer>
   </main>
   <main v-else class="workspace">
+    <div class="message-notification" aria-live="polite">
+      <div v-if="notification" class="message-notification-card">
+        <RouterLink
+          class="message-notification-link"
+          :to="{ path: '/app', query: { chat: notification.conversationId } }"
+          @click="notification = undefined"
+        >
+          <MessageCircle :size="18" aria-hidden="true" />
+          <span><strong>{{ notificationTitle }}</strong><small>{{ notificationPreview }}</small></span>
+        </RouterLink>
+        <button type="button" class="icon-button" aria-label="Dismiss message notification" @click="notification = undefined">
+          <X :size="16" />
+        </button>
+      </div>
+    </div>
     <aside class="conversation-panel" :class="{ 'mobile-hidden': activeId }">
       <header class="sidebar-brand">
         <RouterLink to="/" class="wordmark"
@@ -1587,3 +1636,51 @@ onUnmounted(() => {
     </dialog>
   </main>
 </template>
+
+<style scoped>
+.message-notification {
+  position: fixed;
+  z-index: 40;
+  inset-block-start: max(1rem, env(safe-area-inset-top));
+  inset-inline-end: 1rem;
+  width: min(22rem, calc(100% - 2rem));
+  pointer-events: none;
+}
+.message-notification-card {
+  display: flex;
+  align-items: center;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 15%, transparent);
+  pointer-events: auto;
+}
+.message-notification-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.5rem;
+  color: var(--text);
+  text-decoration: none;
+}
+.message-notification-link svg {
+  flex: none;
+  color: var(--accent);
+}
+.message-notification-link span {
+  min-width: 0;
+}
+.message-notification-link strong,
+.message-notification-link small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message-notification-link small {
+  color: var(--muted);
+}
+</style>
