@@ -3080,17 +3080,25 @@ textarea::placeholder {
 .landing-vibes { display: flex; justify-content: flex-end; }.landing-vibes .vibe-picker { width: 310px; padding-right: 0; }
 .weather-layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 30; contain: strict; }
 .weather-particle { position: absolute; top: var(--start, -30px); pointer-events: none; }
-.weather-rain .weather-particle { width: 1px; height: 25px; border-radius: 3px; background: linear-gradient(transparent, #5e9dcf); opacity: .3; animation: weather-rainfall 1.25s linear infinite; animation-delay: var(--delay); }
-.weather-snow .weather-particle { width: 6px; height: 6px; border-radius: 50%; background: #c4ddec; opacity: .6; box-shadow: 0 0 3px #fff7; animation: weather-snowfall var(--duration) linear infinite; animation-delay: var(--delay); }
-.dark .weather-snow .weather-particle { background: #f0f7ff; opacity: .45; }
-.weather-sun { position: absolute; top: 90px; right: 5%; width: 70px; height: 70px; opacity: .65; animation: sun-drift 12s ease-in-out infinite; }
-.weather-sun > span { position: absolute; inset: 10px; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #fff7bb, #ffce57 55%, #ed9b34); box-shadow: 0 0 50px #ffd87355; }
-.weather-sun > i { position: absolute; left: 33px; top: 0; width: 4px; height: 12px; border-radius: 5px; background: #f5be53; transform-origin: 2px 35px; transform: rotate(calc(var(--ray) * 30deg)); }
-@keyframes weather-rainfall { to { transform: translate(-120px, calc(100dvh + 60px)) rotate(12deg); } }
+.summer-light { position: absolute; inset: 0; background: radial-gradient(ellipse 440px 340px at 100% 0%, #ffcf6810, transparent 80%), radial-gradient(ellipse 260px 400px at 0% 100%, #f7b98005, transparent 85%); }
+.dark .summer-light { background: radial-gradient(ellipse 440px 340px at 100% 0%, #e7aa4309, transparent 80%); }
+.rain-haze { position: absolute; inset: 0; background: linear-gradient(180deg, #7ba4bc06, transparent 24%), linear-gradient(90deg, #8eabb706, transparent 10%, transparent 90%, #8eabb706); }
+.weather-rain .rain-drop { width: 2px; height: var(--drop-size); border-radius: 60% 60% 50% 50%; background: linear-gradient(180deg, #a9c9d10a, #8db3bf70); border-right: 1px solid #bcdce56b; opacity: .18; animation: window-drizzle var(--duration) linear infinite; animation-delay: var(--delay); }
+.dark .weather-rain .rain-drop { opacity: .12; border-right-color: #c5e1ee55; }
+.weather-snow .weather-particle { width: 3px; height: 3px; border-radius: 50%; background: #c4ddec; opacity: .22; box-shadow: none; animation: weather-snowfall var(--duration) linear infinite; animation-delay: var(--delay); }
+.dark .weather-snow .weather-particle { background: #f0f7ff; opacity: .185; }
+.weather-sun { position: absolute; top: 85px; right: -32px; width: 100px; height: 100px; opacity: .18; animation: none; }
+.weather-sun > span { position: absolute; inset: 28px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff0bb, #f4ce83 65%, #e9b26b); box-shadow: 0 0 45px 15px #ffd99518; }
+.weather-sun > i { position: absolute; inset: 11px; border-radius: 50%; border: 1px solid #eccb8b30; }
+.dark .weather-sun { opacity: .12; }
+@keyframes window-drizzle { 0% { transform: translateY(-20dvh); opacity: 0; } 12% { opacity: .18; } 80% { opacity: .12; } 100% { transform: translateY(80dvh); opacity: 0; } }
 @keyframes weather-snowfall { 50% { translate: var(--drift) 50dvh; } to { translate: 0 calc(100dvh + 60px); } }
-@keyframes sun-drift { 50% { transform: translateY(-10px) rotate(12deg); } }
+@keyframes sun-drift { 50% { transform: translateY(-2px); } }
 @media (max-width: 768px) {
-  .weather-particle:nth-child(n+19) { display: none; }.weather-sun { width: 55px; height: 55px; right: 15px; top: 95px; opacity: .45; }
+  .weather-snow .weather-particle:nth-child(n+7) { display: none; }
+  .weather-rain .rain-drop:nth-child(n+5) { display: none; }
+  .weather-sun { width: 80px; height: 80px; right: -35px; top: 90px; opacity: .14; }
+  .summer-light { background: radial-gradient(ellipse 250px 250px at 100% 0%, #ffcf680a, transparent 80%); }
   .composer-tools { gap: 2px; }.composer-tools .icon-button { width: 40px; min-width: 40px; }
   .upload-job { gap: 5px; }.upload-job .icon-button { min-width: 34px; width: 34px; }
   .message-attachment { max-width: 240px; }.message-attachment > img, .message-attachment > video { width: 220px; }

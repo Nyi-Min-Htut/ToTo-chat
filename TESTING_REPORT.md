@@ -215,3 +215,9 @@ The proxy regression uses actual network upgrades and JWT verification but mocke
 After refreshing the current page, localhost should work with the running LAN configuration. If cookies belong to a different hostname, sign in on the URL you are using. Browser cookie scopes remain host-specific. For configuration changes outside watch-mode, restart the dev command once.
 
 Reference: [Vite proxy options](https://vite.dev/config/server-options). The API continues validating the original browser origin.
+
+## Summer/rain visual refinement
+
+Summer now uses a soft corner sun, thin halo and warm ambient glow. Rain uses a faint cool tint and slower window-like droplets restricted to the screen edges. Mobile reduces droplet count; snow remains unchanged.
+
+API/web TypeScript checks and production build passed. Focused Chrome checks confirmed immediate rendering, no pointer interception, edge-only rain placement, mobile width fit, and reduced-motion shutdown. Light/dark mobile screenshots were captured and visually inspected. The full functional suite was not repeated for this isolated visual change.
