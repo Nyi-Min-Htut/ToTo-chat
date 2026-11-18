@@ -222,6 +222,7 @@ export function createApp() {
         code: status,
       };
     })
+    .get("/", () => ({ service: "chat-api", readiness: "/health/ready" }))
     .get("/health", async () => {
       await db.command({ ping: 1 });
       return { ok: true };

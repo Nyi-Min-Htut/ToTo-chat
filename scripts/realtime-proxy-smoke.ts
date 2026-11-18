@@ -69,6 +69,8 @@ try {
   }
   assert(running, 'isolated web proxy starts');
   if (production) {
+    const live = await fetch(`${web}/health/live`);
+    assert(live.ok && (await live.json() as { service: string }).service === 'chat-web', 'web liveness identifies the frontend');
     assert((await fetch(`${web}/app`)).ok, 'production serves the SPA on direct navigation');
     assert((await fetch(`${web}/api/v1/health`)).ok, 'Railway web readiness reaches the API');
   }

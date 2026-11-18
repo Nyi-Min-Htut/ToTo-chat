@@ -40,17 +40,19 @@ Bun loads `apps/api/.env` when running from that package. Startup validates conf
 
 ## Deploy to Railway from GitHub
 
-Connect the same `chat-testing` GitHub repository and branch to two services in one Railway project. Name the services `api` and `web`. Set each service's Root Directory to `/` and clear old custom Build Commands and Dockerfile overrides so Railway detects the root `Dockerfile`. The image builds the Bun workspace, including the production website and shared packages.
+Connect the same GitHub repository and branch to two services in the same Railway project and environment. The examples below use `chat-api` for the backend and `web` for the frontend. Set each service's Root Directory to `/` and clear old custom Build Commands and Dockerfile overrides so Railway detects the root `Dockerfile`. The image builds the Bun workspace, including the production website and shared packages.
 
-| Railway setting | `api` service | `web` service |
+| Railway setting | `chat-api` service | `web` service |
 | --- | --- | --- |
 | Start Command | Clear the override to use the Dockerfile default | `bun apps/web/serve.mjs` |
 | Healthcheck Path | `/health/ready` | `/api/v1/health` |
 | Public Networking | Optional | Generate a Railway domain or attach your custom domain |
 
-1. In `api` variables set `PORT=3001`, `HOST=::` for Railway private networking, and `FRONTEND_URL=https://<your-web-domain>`. Set `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `FILE_ENCRYPTION_KEY`. Generate a new encryption key with `openssl rand -hex 32` for a fresh deployment. Retain the existing key when reusing a database that already contains encrypted uploads.
-2. In `web` variables set `API_PROXY_TARGET=http://api.railway.internal:3001`. Replace `api` if you chose a different service name. Remove stale web port and domain target-port overrides, or set them to the same port. The browser uses the frontend domain for HTTP, media, and WebSocket requests.
+1. In `chat-api` variables set `PORT=3001`, `HOST=::` for Railway private networking, and `FRONTEND_URL=https://<your-web-domain>`. Set `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `FILE_ENCRYPTION_KEY`. Generate a new encryption key with `openssl rand -hex 32` for a fresh deployment. Retain the existing key when reusing a database that already contains encrypted uploads.
+2. In `web` variables set `API_PROXY_TARGET=http://${{chat-api.RAILWAY_PRIVATE_DOMAIN}}:3001`. If the API has a different service name, use its name in the reference. Set `PORT=3000` for `web` and set its public domain target port to `3000`. The browser uses the frontend domain for HTTP, media, and WebSocket requests.
 3. Make sure MongoDB Atlas allows the API deployment's outbound IP under Network Access and the database user can initialize indexes. Deploy the API and then the web service. Open `/app` on the web domain to verify sign-in and chat. Use one API replica because presence and rate limits are in memory.
+
+If the web domain displays a Railway 502 page, check the web Start Command, domain target port, and the `Web frontend listening` line in Deploy Logs. The web domain's `/health/live` checks the frontend listener. If it returns 200 but `/api/v1/health` returns a JSON 502, check the API service's private domain, listening port, and `HOST`. On the API domain, `/health/ready` verifies database access.
 
 In Railway, open the service's deployment and check **Build Logs** for image build failures and **Deploy Logs** for runtime errors. Structured runtime entries include `module` and `event` for API startup, HTTP, WebSocket, media, and frontend proxy failures. Filter by a module with a query such as `@module:web.proxy`. Browser-only failures can be inspected in the browser developer tools.
 

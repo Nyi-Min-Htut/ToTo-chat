@@ -77,6 +77,11 @@ async function serve(req, res) {
     res.writeHead(405, { Allow: "GET, HEAD" }).end();
     return;
   }
+  if (url.pathname === "/health/live") {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(req.method === "HEAD" ? undefined : JSON.stringify({ ok: true, service: "chat-web" }));
+    return;
+  }
   let path;
   try {
     path = resolve(dist, "." + decodeURIComponent(url.pathname));
