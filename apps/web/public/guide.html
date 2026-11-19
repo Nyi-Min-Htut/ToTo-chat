@@ -5,6 +5,14 @@
 @media(max-width:1000px){.layout{grid-template-columns:225px minmax(0,1fr)}.sidebar{padding-inline:18px}.topbar{padding-inline:25px}main{padding-inline:30px}.toc-link{font-size:9px}.guide-summary strong{font-size:10px}.guide-summary span{font-size:8px}}
 @media(max-width:700px){html{scroll-padding-top:80px}.topbar{height:67px;padding-inline:20px}.brand{font-size:24px;gap:10px}.brand span{font-size:7px;padding-left:10px;letter-spacing:1px}.top-actions{gap:9px}.top-actions>a:first-of-type{display:none}.open-app{padding:9px 12px;font-size:10px!important}.theme{font-size:9px;padding:8px}.layout{display:block}.sidebar{display:none}.mobile-nav{display:block;margin:24px 0;background:var(--surface);border:1px solid var(--line);padding:13px;border-radius:7px;font-size:11px}.mobile-nav summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between}.mobile-nav summary::after{content:'+'}.mobile-nav[open] summary::after{content:'−'}.mobile-nav nav{display:flex;flex-direction:column;padding-top:12px}.mobile-nav a{padding:9px 3px;font-size:10px;color:var(--muted)}main{padding:40px 20px}.guide-hero h1{font-size:43px;letter-spacing:-1.5px}.guide-hero>p{font-size:12px}.quick-links{gap:6px;margin-top:23px}.quick-links a{font-size:9px;padding:9px 10px}.guide-summary{margin-block:27px 20px}.guide-summary div{padding:16px 9px}.guide-summary strong{font-size:10px;line-height:1.5}.guide-summary span{font-size:8px;line-height:1.7;display:block}.guide-intro{font-size:10px}.guide-section{margin-top:37px}.guide-section h2{font-size:26px;line-height:1.25;overflow-wrap:anywhere}.guide-section h3{font-size:14px;margin-top:27px}.guide-section p,.guide-section li{font-size:12px}.guide-footer{font-size:9px;align-items:flex-start;line-height:1.9}.guide-footer>a{white-space:nowrap}pre{font-size:9px;padding:25px 13px 15px}.table-wrap{margin-inline:0}table{font-size:9px}.guide-section{scroll-margin-top:80px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+:root{font-size:100%}
+.guide-hero>p,.guide-intro,.guide-section p,.guide-section li{font-size:1rem;line-height:1.6}
+.toc-link,.search-label,.top-actions a,.theme,.quick-links a,.guide-section table{font-size:.875rem}
+.sidebar input{font-size:1rem;min-height:48px}
+.theme,.quick-links a{min-height:44px;display:inline-flex;align-items:center}
+.guide-summary strong{font-size:1rem}
+.guide-summary span,.sidebar-foot,.guide-footer,pre{font-size:.8125rem}
+@media(max-width:700px){.guide-summary{grid-template-columns:1fr}.guide-summary div{border:0;padding:8px 0}}
 </style></head><body>
 <header class="topbar"><a class="brand" href="/">gather.<span>THE FIELD GUIDE</span></a><div class="top-actions"><button class="theme" id="theme" aria-label="Toggle color theme">Light / dark</button><a href="/">Back to the beginning ↗</a><a class="open-app" href="/app">Open Gather ↗</a></div></header>
 <div class="layout"><aside class="sidebar"><span class="sidebar-label">A LITTLE GUIDANCE</span><label class="search-label" for="search">Find a topic</label><input id="search" type="search" placeholder="Try “message” or “blocking”…" autocomplete="off"><nav aria-label="Guide chapters"><a class="toc-link" href="#1-feature-map"><span>01</span>Feature map</a><a class="toc-link" href="#2-start-the-application"><span>02</span>Start the application</a><a class="toc-link" href="#3-register-and-sign-in"><span>03</span>Register and sign in</a><a class="toc-link" href="#4-find-someone-and-create-a-direct-conversation"><span>04</span>Find someone and create a direct conversation</a><a class="toc-link" href="#5-send-receive-retry-and-load-messages"><span>05</span>Send, receive, retry, and load messages</a><a class="toc-link" href="#6-tabs-reconnects-themes-mobile-and-sign-out"><span>06</span>Tabs, reconnects, themes, mobile, and sign out</a><a class="toc-link" href="#7-prepare-the-api-console"><span>07</span>Prepare the API console</a><a class="toc-link" href="#8-view-and-update-your-profile"><span>08</span>View and update your profile</a><a class="toc-link" href="#9-contacts-blocking-and-unblocking"><span>09</span>Contacts, blocking, and unblocking</a><a class="toc-link" href="#10-create-and-manage-a-group"><span>10</span>Create and manage a group</a><a class="toc-link" href="#11-reply-edit-delete-and-paginate-through-the-api"><span>11</span>Reply, edit, delete, and paginate through the API</a><a class="toc-link" href="#12-websocket-messaging-presence-typing-and-read-receipts"><span>12</span>WebSocket messaging, presence, typing, and read receipts</a><a class="toc-link" href="#13-refresh-and-revoke-sessions"><span>13</span>Refresh and revoke sessions</a><a class="toc-link" href="#14-permissions-and-limits"><span>14</span>Permissions and limits</a><a class="toc-link" href="#15-complete-acceptance-checklist"><span>15</span>Complete acceptance checklist</a><a class="toc-link" href="#16-troubleshooting-and-automated-tests"><span>16</span>Troubleshooting and automated tests</a></nav><div class="sidebar-foot">The whole picture.<br>What you can do, how it works,<br>and what comes next.</div></aside>
@@ -314,7 +322,7 @@ bun run dev
 <h3 id="returning-later">Returning later</h3><p>Open <code>/app</code> again (or use Sign in from the introduction). If your browser still has usable authentication cookies, it restores your account, refreshing an expired access token when possible. Otherwise, sign in. Signing in creates another independent session; it does not log out other devices.</p>
 </section>
 <section class="guide-section"><h2 id="4-find-someone-and-create-a-direct-conversation">4. Find someone and create a direct conversation</h2><h3 id="find-bob--browser-alices-window">Find Bob — Browser, Alice&#39;s window</h3><ol>
-<li>Click the <strong>+</strong> button beside <strong>Messages</strong> (accessible label: <strong>New conversation</strong>), the welcome screen&#39;s <strong>Start a conversation</strong> button, or <strong>Find your people</strong> in an empty list.</li>
+<li>Click the <strong>+</strong> button beside <strong>Messages</strong> (accessible label: <strong>New conversation</strong>), the welcome screen&#39;s <strong>Start a conversation</strong> button, or <strong>New conversation</strong> in an empty list.</li>
 <li>A dialog headed <strong>A familiar name. A fresh conversation.</strong> opens.</li>
 <li>Enter <code>bo</code> or <code>bob</code> in the username field.</li>
 <li>Click <strong>Search</strong> or press Enter. Search is submitted explicitly; results do not update on every keystroke.</li>
@@ -335,15 +343,15 @@ bun run dev
 </section>
 <section class="guide-section"><h2 id="5-send-receive-retry-and-load-messages">5. Send, receive, retry, and load messages</h2><h3 id="send-a-text-message--browser">Send a text message — Browser</h3><ol>
 <li>Open Bob&#39;s conversation as Alice.</li>
-<li>Click <strong>A little message…</strong>.</li>
+<li>Click <strong>Write a message</strong>.</li>
 <li>Type <code>Hello Bob</code>.</li>
-<li>Press Enter or click the arrow button (<strong>Send message</strong>).</li>
+<li>Select <strong>Send message</strong>, or press Enter on a desktop keyboard.</li>
 <li>Your message appears immediately with a small spinner while the request is pending.</li>
 <li>After persistence succeeds, the pending spinner changes to a check icon labeled <strong>Saved to server</strong>.</li>
 <li>Bob receives the saved message live while connected. If his chat list is open, he can select Alice&#39;s conversation to read it.</li>
 <li>Reply from Bob&#39;s window and check Alice&#39;s window.</li>
 </ol>
-<p><strong>Enter</strong> sends. <strong>Shift+Enter</strong> inserts a line break. Blank/whitespace-only messages cannot be sent. The maximum is 4,000 characters and the composer shows the count. Leading/trailing whitespace is removed when saved. Messages render as plain text.</p>
+<p>On desktop, <strong>Enter</strong> sends and <strong>Shift+Enter</strong> inserts a line break. On touch-first devices, <strong>Enter</strong> inserts a line break and <strong>Send message</strong> sends. The maximum is 4,000 characters. Messages render as plain text.</p>
 <p><strong>Saved means stored by the server. It does not mean delivered to another device or read by the recipient.</strong> The sidebar’s <strong>Live</strong> status means this browser&#39;s server connection is ready; it does not mean the other user is online.</p>
 <h3 id="failed-send-and-retry--browser">Failed send and retry — Browser</h3><ol>
 <li>Disconnect the network or stop the backend.</li>
@@ -357,7 +365,7 @@ bun run dev
 <h3 id="read-previous-messages--browser">Read previous messages — Browser</h3><ol>
 <li>Open a conversation: it loads the newest 50 saved messages.</li>
 <li>Scroll upward.</li>
-<li>If more history exists, click <strong>A little further back</strong>.</li>
+<li>If more history exists, click <strong>Load earlier messages</strong>.</li>
 <li>The button shows <strong>Loading earlier messages…</strong> and the previous page is inserted above the existing messages.</li>
 <li>Repeat until there is no earlier-page button.</li>
 </ol>
@@ -385,7 +393,7 @@ bun run dev
 <li>Saved conversations/messages remain.</li>
 <li>Other independently logged-in sessions remain signed in. Tabs sharing the revoked session lose authentication on their next operation or socket check; their visual screen may not change immediately.</li>
 </ol>
-<h3 id="my-devices-and-attachments">My devices and attachments</h3><p>Messages and attachments disappear 72 hours after sending. This applies to every conversation, including My devices and older messages. Downloaded copies stay on your device.</p>
+<h3 id="my-devices-and-attachments">My devices and attachments</h3><p>Messages and attachments disappear 24 hours after sending. This applies to every conversation, including My devices and older messages. Downloaded copies stay on your device.</p>
 <p>Choose <strong>My devices</strong>, then sign into the same account at the same server URL on a second device. Send a file on the phone and find it in that private conversation on the laptop. Tap the download icon to save it; the app does not silently write to disk. The laptop hosting the server must remain awake/reachable.</p>
 <p>For trusted same-Wi-Fi development, stop the current dev command and run <code>bun run dev:lan</code>; open its printed URL on both devices. It configures the exact browser origin automatically. This local HTTP flow is not encrypted and does not support phone microphone recording. Everyday secure access requires HTTPS/WSS hosting. README.md explains setup and encryption-key handling.</p>
 <p>Use the paperclip or photos/video icon, drag files into the conversation, or paste an image into the composer. Each file is at most 100 MB; the queue shows progress and supports Pause/Resume. Retries reuse received chunks in the current open conversation. Switching conversations/reloading drops the local queue. A temporary server upload expires after 24 hours and is cleaned when the owner starts another upload. Supported photos and MP4/WebM containers preview in chat; other files download explicitly. Device codec support still determines whether a video plays.</p>

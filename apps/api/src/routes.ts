@@ -20,7 +20,7 @@ import {
   serializeThreads,
 } from "./repositories";
 import { changeMessage, history, sendMessage, reactToMessage } from "./messaging";
-import { presence } from "./realtime";
+import { presence, rateLimit } from "./realtime";
 import * as s from "./schemas";
 import { beginUpload, putChunk, finishUpload, cancelUpload, downloadFile } from "./files";
 import { sendVoice, getVoice } from "./voice";
@@ -128,6 +128,12 @@ export function createRoutes(prefix = "/api/v1") {
         query: s.strictObject({ q: t.String({ minLength: 2, maxLength: 30 }) }),
       },
     )
+    .get("/plaza/visitors", async ({ request }) => {
+      const user = await authenticate(request);
+      try { rateLimit(`plaza:sample:${user._id}`, 20); }
+      catch { throw new HttpError(429, "Too many plaza requests. Try again in a minute."); }
+      return userRepository.plazaVisitors(user._id);
+    })
     .get("/contacts", async ({ request }) =>
       contactRepository.list((await authenticate(request))._id),
     )

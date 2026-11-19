@@ -151,7 +151,7 @@ Open `/app` again (or use Sign in from the introduction). If your browser still 
 
 ### Find Bob — Browser, Alice's window
 
-1. Click the **+** button beside **Messages** (accessible label: **New conversation**), the welcome screen's **Start a conversation** button, or **Find your people** in an empty list.
+1. Click the **+** button beside **Messages** (accessible label: **New conversation**), the welcome screen's **Start a conversation** button, or **New conversation** in an empty list.
 2. A dialog headed **A familiar name. A fresh conversation.** opens.
 3. Enter `bo` or `bob` in the username field.
 4. Click **Search** or press Enter. Search is submitted explicitly; results do not update on every keystroke.
@@ -179,15 +179,15 @@ The list contains up to 100 recent conversations. It shows the conversation name
 ### Send a text message — Browser
 
 1. Open Bob's conversation as Alice.
-2. Click **A little message…**.
+2. Click **Write a message**.
 3. Type `Hello Bob`.
-4. Press Enter or click the arrow button (**Send message**).
+4. Select **Send message**, or press Enter on a desktop keyboard.
 5. Your message appears immediately with a small spinner while the request is pending.
 6. After persistence succeeds, the pending spinner changes to a check icon labeled **Saved to server**.
 7. Bob receives the saved message live while connected. If his chat list is open, he can select Alice's conversation to read it.
 8. Reply from Bob's window and check Alice's window.
 
-**Enter** sends. **Shift+Enter** inserts a line break. Blank/whitespace-only messages cannot be sent. The maximum is 4,000 characters and the composer shows the count. Leading/trailing whitespace is removed when saved. Messages render as plain text.
+On desktop, **Enter** sends and **Shift+Enter** inserts a line break. On touch-first devices, **Enter** inserts a line break and **Send message** sends. The maximum is 4,000 characters. Messages render as plain text.
 
 **Saved means stored by the server. It does not mean delivered to another device or read by the recipient.** The sidebar’s **Live** status means this browser's server connection is ready; it does not mean the other user is online.
 
@@ -206,7 +206,7 @@ Pending/failed messages are kept only in the current page's memory. Refreshing, 
 
 1. Open a conversation: it loads the newest 50 saved messages.
 2. Scroll upward.
-3. If more history exists, click **A little further back**.
+3. If more history exists, click **Load earlier messages**.
 4. The button shows **Loading earlier messages…** and the previous page is inserted above the existing messages.
 5. Repeat until there is no earlier-page button.
 
@@ -248,7 +248,7 @@ On a narrow window, the conversation list and active chat occupy separate views.
 
 ### My devices and attachments
 
-Messages and attachments disappear 72 hours after sending. This applies to every conversation, including My devices and older messages. Downloaded copies stay on your device.
+Messages and attachments disappear 24 hours after sending. This applies to every conversation, including My devices and older messages. Downloaded copies stay on your device.
 
 Choose **My devices**, then sign into the same account at the same server URL on a second device. Send a file on the phone and find it in that private conversation on the laptop. Tap the download icon to save it; the app does not silently write to disk. The laptop hosting the server must remain awake/reachable.
 

@@ -42,11 +42,17 @@ const { createApp } = await import('../apps/api/src/app');
 const { createSession, cookieName, refreshCookie } = await import('../apps/api/src/auth');
 const { SignJWT } = await import(requireApi.resolve('jose'));
 const serveStatic = combined ? await (await import('../apps/web/static')).createStaticHandler() : undefined;
-const app = createApp(serveStatic).listen({ hostname: production && !combined ? '::' : '127.0.0.1', port: combined ? port : 0 });
+const nativeWeb = production && process.env.GATHER_WEB_BIN;
+const app = createApp(serveStatic);
+if (nativeWeb) {
+  app.post('/api/proxy-smoke/echo', ({ request }) => new Response(request.body, {
+    headers: { 'content-type': 'application/octet-stream', 'x-echo-query': new URL(request.url).searchParams.get('tag') ?? '' },
+  }), { parse: 'none' });
+}
+app.listen({ hostname: production && !combined ? '::' : '127.0.0.1', port: combined ? port : 0 });
 const api = `http://${production ? '[::1]' : '127.0.0.1'}:${app.server!.port}`;
 const web = `http://localhost:${port}`;
 const origin = production ? process.env.FRONTEND_URL! : web;
-const nativeWeb = production && process.env.GATHER_WEB_BIN;
 const command = production
   ? nativeWeb ? [nativeWeb] : ['bun', '--smol', 'serve.mjs']
   : ['bun', './node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', String(port)];
@@ -76,8 +82,21 @@ try {
   if (production) {
     const live = await fetch(`${web}/health/live`);
     assert(live.ok && (await live.json() as { ok: boolean }).ok, 'web liveness responds');
-    assert((await fetch(`${web}/app`)).ok, 'production serves the SPA on direct navigation');
+    const page = await fetch(`${web}/app`);
+    assert(page.ok && page.headers.get('content-security-policy')?.includes("frame-ancestors 'none'"), 'production serves the SPA with security headers');
     assert((await fetch(`${web}/api/v1/health`)).ok, 'Railway web readiness reaches the API');
+    if (nativeWeb) {
+      const header = await fetch(`${web}/guide.html`, { method: 'HEAD' });
+      assert(header.ok && await header.text() === '', 'native web server supports static HEAD requests');
+      const partial = await fetch(`${web}/avatars/explorer.jpg`, { headers: { Range: 'bytes=0-15' } });
+      assert(partial.status === 206 && (await partial.arrayBuffer()).byteLength === 16, 'native web server streams an exact byte range');
+      const bytes = crypto.getRandomValues(new Uint8Array(65536));
+      const echoed = await fetch(`${web}/api/proxy-smoke/echo?tag=fixture`, {
+        method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: bytes,
+      });
+      assert(echoed.ok && echoed.headers.get('x-echo-query') === 'fixture' &&
+        Buffer.from(await echoed.arrayBuffer()).equals(Buffer.from(bytes)), 'native proxy forwards upload bytes and query strings');
+    }
   }
   const tokens = await createSession(account._id);
   const responseList = await fetch(`${web}/api/conversations`, { headers: { Origin: origin, Cookie: `${cookieName}=${tokens.accessToken}` } });

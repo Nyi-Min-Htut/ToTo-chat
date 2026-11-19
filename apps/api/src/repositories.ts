@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb";
+import { PLAZA_VISITOR_COUNT } from "@chat/contracts";
 import { legoAvatars } from "@chat/contracts/avatars";
 import {
   contacts,
@@ -65,6 +66,23 @@ export const userRepository = {
         .toArray()
     ).map(peerProfile);
   },
+  async plazaVisitors(me: ObjectId) {
+    const blocked = await contacts.find({
+      status: "blocked",
+      $or: [{ ownerId: me }, { contactUserId: me }],
+    }, { projection: { ownerId: 1, contactUserId: 1 } }).toArray();
+    const excluded = [me, ...blocked.map(contact => contact.ownerId.equals(me) ? contact.contactUserId : contact.ownerId)];
+    const visitors = await users.aggregate<Pick<Account, "_id" | "username" | "avatarUrl">>([
+      { $match: { _id: { $nin: excluded } } },
+      { $project: { username: 1, avatarUrl: 1 } },
+      { $sample: { size: PLAZA_VISITOR_COUNT } },
+    ]).toArray();
+    return visitors.map(visitor => ({
+      id: visitor._id.toHexString(),
+      username: visitor.username,
+      avatarUrl: legoAvatars.find(avatar => avatar.url === visitor.avatarUrl)?.url ?? null,
+    }));
+  },
   async update(
     id: ObjectId,
     patch: Partial<Pick<Account, "displayName" | "avatarUrl" | "bio">>,
@@ -88,9 +106,9 @@ export const userRepository = {
     if (!u) throw new HttpError(404, "User not found");
     return publicUser(u);
   },
-  async require(ids: ObjectId[]) {
+  async require(ids: ObjectId[], includeInactive = false) {
     if (
-      (await users.countDocuments({ _id: { $in: ids }, isActive: true })) !==
+      (await users.countDocuments({ _id: { $in: ids }, ...(includeInactive ? {} : { isActive: true }) })) !==
       ids.length
     )
       throw new HttpError(400, "Unknown participant");
@@ -212,7 +230,7 @@ export const conversationRepository = {
     ];
     if (type === "direct" && all.length !== 2)
       throw new HttpError(400, "Choose another user");
-    await userRepository.require(all);
+    await userRepository.require(all, type === "direct");
     await contactRepository.checkBlocked(
       me,
       all.filter((id) => !id.equals(me)),

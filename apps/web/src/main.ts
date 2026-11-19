@@ -3,15 +3,14 @@ import { createPinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import App from "./App.vue";
-import LandingView from "./views/LandingView.vue";
 import "./style.css";
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
       path: "/",
-      component: LandingView,
-      meta: { title: "Gather — A little closer." },
+      component: () => import("./views/LandingView.vue"),
+      meta: { title: "Gather — Live chat with friends" },
     },
     {
       path: "/app",
@@ -22,8 +21,8 @@ const router = createRouter({
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
   scrollBehavior(to, from) {
+    if (to.hash) return { el: to.hash };
     if (to.path !== from.path) return { top: 0 };
-    if (to.hash) return { el: to.hash, behavior: "smooth" };
   },
 });
 router.afterEach((to) => {

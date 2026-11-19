@@ -22,7 +22,7 @@
   --shadow: 0 24px 80px #263a2910;
   color: var(--text);
   background: var(--paper);
-  font-size: 14px;
+  font-size: 100%;
 }
 * {
   box-sizing: border-box;

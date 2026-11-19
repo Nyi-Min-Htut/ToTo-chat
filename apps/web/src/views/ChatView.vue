@@ -19,6 +19,7 @@ import {
   Trash2,
   RotateCcw,
   BookOpen,
+  Gamepad2,
   WifiOff,
   Eye,
   EyeOff,
@@ -386,7 +387,7 @@ async function submitAuth() {
     );
     password.value = "";
     client.setQueryData(["me"], result.user);
-    await router.replace("/app");
+    await router.replace(route.query.from === "plaza" ? { path: "/", hash: "#plaza" } : "/app");
   } catch (e) {
     authError.value = (e as Error).message;
   } finally {
@@ -615,6 +616,12 @@ function selectEdit(message: ChatMessage) {
   resizeComposer();
   nextTick(() => composer.value?.focus());
 }
+function onComposerEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || matchMedia("(pointer: coarse)").matches) return;
+  event.preventDefault();
+  void send();
+}
+
 function cancelContext() {
   if (editing.value) draft.value = "";
   editing.value = undefined;
@@ -917,24 +924,20 @@ onUnmounted(() => {
         ><span class="brand-symbol"><MessageCircle :size="18" /></span
         >gather<span class="brand-period">.</span></RouterLink
       ><a href="/guide.html" class="quiet-link"
-        >A little guidance <ArrowUpRight :size="15"
+        >Read the guide <ArrowUpRight :size="15"
       /></a>
     </header>
     <div class="auth-layout">
       <section class="auth-story">
-        <span class="eyebrow">YOUR PEOPLE. A LITTLE CLOSER.</span>
-        <h1>Good things<br />begin with<br /><em>a little hello.</em></h1>
-        <p>
-          A considered space for your everyday conversations. Make yourself at
-          home.
-        </p>
+        <h1>Drop in.<br /><em>Say hello.</em></h1>
+        <p>Find friends by username and share messages, voice notes, and files.</p>
         <div class="auth-illustration" aria-hidden="true">
           <span class="auth-line">hey, you.</span
           ><span class="auth-line mine">hey, you. ♡</span
           ><span class="auth-spark">✳</span>
         </div>
         <a href="/" class="quiet-link"
-          ><ArrowLeft :size="15" /> Back to a quieter place</a
+          ><ArrowLeft :size="15" /> Back to home</a
         >
       </section>
       <section class="auth-card">
@@ -1123,7 +1126,7 @@ onUnmounted(() => {
         </div>
         <div v-else-if="threads.isError.value" class="empty-small">
           <WifiOff :size="24" />
-          <h3>A little trouble connecting.</h3>
+          <h3>Couldn't connect</h3>
           <p>We couldn’t load your conversations.</p>
           <button class="text-button" @click="threads.refetch()">
             <RotateCcw :size="13" /> Try again
@@ -1151,7 +1154,7 @@ onUnmounted(() => {
                   ? (thread.lastMessage.senderId === me.data.value?.id
                       ? "You: "
                       : "") + (thread.lastMessage.content || "Message deleted")
-                  : "Say the first hello"
+                  : "No recent messages"
               }}</span></span
             ><span class="thread-time">{{ listDate(thread.updatedAt) }}</span>
           </button>
@@ -1160,22 +1163,22 @@ onUnmounted(() => {
             <h3>
               {{
                 filter
-                  ? "No familiar names yet."
-                  : "Your next hello starts here."
+                  ? "No matching conversations"
+                  : "No conversations yet"
               }}
             </h3>
             <p>
               {{
                 filter
                   ? "Try another name or clear your search."
-                  : "Find someone by username and make a little room for conversation."
+                  : "Find someone by username to start a conversation."
               }}
             </p>
             <button
               class="text-button"
               @click="filter ? (filter = '') : openNew()"
             >
-              {{ filter ? "Clear search" : "Find your people"
+              {{ filter ? "Clear search" : "New conversation"
               }}<ArrowUpRight :size="14" />
             </button></div
         ></template>
@@ -1183,6 +1186,9 @@ onUnmounted(() => {
       <button type="button" class="device-bridge-button" :disabled="vaultBusy" @click="openVault"><Laptop :size="18" /><span><strong>My devices</strong><small>Phone ↔ laptop · your private space</small></span><ArrowUpRight :size="16" /></button>
       <div class="list-preferences">
         <ThemePicker />
+        <RouterLink :to="{ path: '/', hash: '#plaza' }" class="icon-button" title="Brick Plaza" aria-label="Open Brick Plaza">
+          <Gamepad2 :size="18" />
+        </RouterLink>
         <button
           type="button"
           class="icon-button"
@@ -1221,15 +1227,12 @@ onUnmounted(() => {
           <div>
             <h2>{{ title(active) }}</h2>
             <span class="recipient-status"
-              ><template v-if="isTyping">{{
-                active.type === "group" ? "Someone is typing…" : "Typing…"
-              }}</template
-              ><template v-else-if="active.type === 'group'"
+              ><template v-if="active.type === 'group'"
                 >{{ active.participants?.length ?? 0 }} people in this
                 conversation</template
               ><template v-else-if="partnerOnline"
-                ><i class="status-dot"></i> Here now</template
-              ><template v-else>A little hello goes a long way</template></span
+                ><i class="status-dot"></i> Online</template
+              ><template v-else-if="active.type === 'vault'">Private conversation</template></span
             >
           </div>
         </header>
@@ -1238,8 +1241,9 @@ onUnmounted(() => {
           class="connection-banner"
           role="status"
         >
-          <LoaderCircle :size="14" class="spin" /> Reconnecting. Your saved
-          messages are right here.
+          <LoaderCircle v-if="preferences.connection !== 'Offline'" :size="14" class="spin" />
+          <WifiOff v-else :size="14" />
+          {{ preferences.connection === "Offline" ? "You’re offline" : "Connecting…" }}
         </div>
         <div class="history-wrap">
           <div
@@ -1251,7 +1255,7 @@ onUnmounted(() => {
             aria-label="Message history"
             @scroll="onScroll"
           >
-            <p class="retention-note">Messages and attachments disappear after 3 days.</p>
+            <p class="retention-note">Messages and attachments disappear 24 hours after sending.</p>
             <button
               v-if="hasOlder"
               class="load-older"
@@ -1265,7 +1269,7 @@ onUnmounted(() => {
               /><RotateCcw v-else :size="13" />{{
                 loadingOlder
                   ? "Loading earlier messages…"
-                  : "A little further back"
+                  : "Load earlier messages"
               }}
             </button>
             <div
@@ -1273,7 +1277,7 @@ onUnmounted(() => {
               class="history-loading"
               role="status"
             >
-              <LoaderCircle :size="20" class="spin" /> Finding your place…
+              <LoaderCircle :size="20" class="spin" /> Loading messages…
             </div>
             <div v-else-if="history.isError.value" class="empty-small">
               <WifiOff :size="24" />
@@ -1284,13 +1288,11 @@ onUnmounted(() => {
               </button>
             </div>
             <div v-else-if="!displayed.length" class="conversation-start">
-              <ProfileAvatar class="large" :class="hue(title(active))" :name="title(active)" :url="active.type === 'direct' ? active.peer.avatarUrl : null" /><span class="eyebrow">THE START OF SOMETHING</span>
-              <h2>Just say hello.</h2>
-              <p>
-                This is your space with {{ title(active) }}.<br />A little
-                message is all it takes.
-              </p>
+              <ProfileAvatar class="large" :class="hue(title(active))" :name="title(active)" :url="active.type === 'direct' ? active.peer.avatarUrl : null" />
+              <h2>No recent messages</h2>
+              <p v-if="active.type === 'vault'">Send a file here to open it on another device.</p>
               <button
+                v-else
                 class="starter-chip"
                 @click="
                   draft = 'Hey! How’s your day going?';
@@ -1432,7 +1434,7 @@ onUnmounted(() => {
           </button>
         </div>
         <div class="composer-area">
-          <div class="typing-line" aria-live="polite">
+          <div class="typing-line" :class="{ 'typing-active': isTyping }" aria-live="polite">
             <template v-if="isTyping"
               ><span class="typing-dots"><i></i><i></i><i></i></span
               >{{
@@ -1485,7 +1487,6 @@ onUnmounted(() => {
             <button type="button" class="icon-button" aria-label="Choose emoji" :aria-expanded="emojiOpen" aria-controls="emoji-picker" @click="emojiOpen = !emojiOpen; stickersOpen = false"><Smile :size="20" /></button>
             <button type="button" class="icon-button" aria-label="Choose stickers" :aria-expanded="stickersOpen" :disabled="!!editing" @click="stickersOpen = !stickersOpen; emojiOpen = false"><StickerIcon :size="20" /></button>
             <AttachmentUploader ref="attachmentUploader" :key="activeId" :conversation-id="activeId" @sent="voiceSent" @error="error = $event" />
-            <span>Say it your way</span>
             <VoiceRecorder :key="activeId" :conversation-id="activeId" @sent="voiceSent" @error="error = $event" />
           </div>
           <form class="composer" @submit.prevent="send">
@@ -1493,16 +1494,14 @@ onUnmounted(() => {
               ref="composer"
               v-model="draft"
               aria-label="Message"
-              :placeholder="
-                editing ? 'Make a little change…' : 'A little message…'
-              "
+              :placeholder="editing ? 'Edit message' : 'Write a message'"
+              enterkeyhint="enter"
+              autocapitalize="sentences"
               maxlength="4000"
               rows="1"
               @input="onDraftInput"
               @paste="pasteFiles"
-              @keydown.enter.exact="
-                !$event.isComposing && ($event.preventDefault(), send())
-              "
+              @keydown.enter.exact="onComposerEnter"
               @keydown.esc="cancelContext"
             /><button
               class="send-button"
@@ -1531,17 +1530,12 @@ onUnmounted(() => {
           ><span class="welcome-bubble second">hey, you. ♡</span
           ><span class="welcome-spark">✳</span>
         </div>
-        <span class="eyebrow">A QUIETER PLACE TO KEEP IN TOUCH</span>
-        <h1>A little space.<br /><em>A lot of connection.</em></h1>
-        <p>
-          Choose a familiar name, or find someone new.<br />Good conversations
-          start with a little hello.
-        </p>
+        <h1>Messages</h1>
+        <p>Open a conversation or find someone by username.</p>
         <button class="button button-dark" @click="openNew">
           Start a conversation <Plus :size="17" /></button
         ><a href="/guide.html" class="welcome-guide"
-          >Need a hand? Read the guide <ArrowUpRight :size="13" /></a
-        ><span class="welcome-bottom">LESS NOISE. MORE YOU.</span
+          >Read the guide <ArrowUpRight :size="13" /></a
         ><button
           v-if="activeId"
           class="text-button back-button"

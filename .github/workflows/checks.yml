@@ -13,3 +13,7 @@ jobs:
       - run: bun run check
       - run: bun test
       - run: bun run build
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --locked --manifest-path apps/web/proxy/Cargo.toml
+      - run: cargo +1.100.0 build --locked --manifest-path apps/web/proxy/Cargo.toml
+      - run: GATHER_WEB_BIN="$PWD/apps/web/proxy/target/debug/gather-web" bun run test:realtime --production

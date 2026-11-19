@@ -42,7 +42,7 @@ Bun loads `apps/api/.env` when running from that package. Startup validates conf
 
 ### One service for lower RAM usage
 
-The API can serve the built website and browser WebSockets directly with `SERVE_WEB=true`. This runs one Bun process and removes the HTTP and WebSocket proxy hop. The Docker build bundles the API ahead of time and starts it with Bun's `--smol` mode. For an existing Railway deployment, configure the service that already owns your web domain:
+The API can serve the built website and browser WebSockets directly with `SERVE_WEB=true`. This runs one Bun process and removes the HTTP and WebSocket proxy hop. The Docker build bundles the API ahead of time and starts it with Bun's `--smol` mode. The final image copies the built web/API outputs and launcher files, leaving build dependencies and compilers in their build stages. For an existing Railway deployment, configure the service that already owns your web domain:
 
 1. Keep Root Directory `/` and leave Custom Build Command blank so Railway uses the root Dockerfile. Clear the Start Command override to use the Dockerfile command, or set it to `bun --smol apps/api/dist/index.js`. For a local production-style build, run `bun run build` to create the API bundle and web assets.
 2. Add the API service's database, JWT, and file encryption variables to this service. Keep the same database name, JWT secrets, and file encryption key so existing sessions and encrypted uploads carry over. Set `NODE_ENV=production`, `SERVE_WEB=true`, and `FRONTEND_URL` to the existing public HTTPS origin.
@@ -65,7 +65,7 @@ Connect the same GitHub repository and branch to two services in the same Railwa
 2. In `web` variables set `API_PROXY_TARGET=http://${{chat-api.RAILWAY_PRIVATE_DOMAIN}}:3001`. If the API has a different service name, use its name in the reference. Set `PORT=3000` for `web` and set its public domain target port to `3000`. The browser uses the frontend domain for HTTP, media, and WebSocket requests.
 3. Make sure MongoDB Atlas allows the API deployment's outbound IP under Network Access and the database user can initialize indexes. Deploy the API and then the web service. Open `/app` on the web domain to verify sign-in and chat. Use one API replica because presence and rate limits are in memory.
 
-The `gather-web` start command runs a compiled Go static server and HTTP/WebSocket proxy without starting a Bun process. To switch an existing web service, change its Start Command to `gather-web` and deploy the updated Dockerfile. Keep its current variables, domain, and target port. The API continues to start with Bun. For local use without Docker, the Bun server remains available with `bun --smol apps/web/serve.mjs` after building the site.
+The `gather-web` start command runs a compiled Rust static server and HTTP/WebSocket proxy. It streams files and uploads, limits connection buffers, and uses one asynchronous runtime thread. To use it on a split deployment, keep the web service’s Start Command as `gather-web` and rebuild the Docker image. The API continues to start with Bun. The combined Bun service above uses one process for both the API and website. For local use without Docker, run `cargo build --release --locked --manifest-path apps/web/proxy/Cargo.toml` and launch `apps/web/proxy/target/release/gather-web` from the repository root after building the site. `bun --smol apps/web/serve.mjs` remains available.
 
 If the web domain displays a Railway 502 page, check the web Start Command, domain target port, and the `Web frontend listening` line in Deploy Logs. The web domain's `/health/live` checks the frontend listener. If it returns 200 but `/api/v1/health` returns a JSON 502, check the API service's private domain, listening port, and `HOST`. On the API domain, `/health/ready` verifies database access.
 
@@ -101,7 +101,7 @@ Collections:
 
 Indexes include unique users.email/username; conversation participant membership and unique direct participantKey; messages `(conversationId, createdAt, _id)`, senderId, and unique `(senderId, clientMessageId)`; unique contact owner/target; session userId and expiresAt TTL. Expiry is also checked at request time because TTL deletion is asynchronous.
 
-Message sends use an Atlas transaction: check membership, persist the message, increment sequence, and update the preview before committing and broadcasting. Reusing a sender/clientMessageId with the same original payload returns the saved message; conflicting payloads return 409. Edits are owner-only, with an explicit admin exception for current participants. Deletion preserves a tombstone with empty content and attachments. Messages expire 72 hours after they were sent, including existing messages and messages in My devices. Expired messages and their previews are excluded from API responses immediately. A cleanup pass starts with the API and runs every minute to permanently remove expired messages, their previews, and their stored attachments. Files downloaded to a device stay on that device.
+Message sends use an Atlas transaction: check membership, persist the message, increment sequence, and update the preview before committing and broadcasting. Reusing a sender/clientMessageId with the same original payload returns the saved message; conflicting payloads return 409. Edits are owner-only, with an explicit admin exception for current participants. Deletion preserves a tombstone with empty content and attachments. Messages expire 24 hours after they were sent, including existing messages and messages in My devices. Expired messages and their previews are excluded from API responses immediately. A cleanup pass starts with the API and runs every minute to permanently remove expired messages, their previews, and their stored attachments. Files downloaded to a device stay on that device.
 
 History sorts by `(createdAt, _id)` descending and returns a bounded page in ascending display order. `nextCursor` is an opaque string for the oldest item; request it to load older messages. Default limit is 50, maximum 100. Conversation and contact listings are capped at 100; user search returns at most 20 prefix matches.
 
@@ -207,7 +207,9 @@ Presence, typing, and rate limits work on **one backend instance only** and rese
 
 ## Interface and guide
 
-The local landing page lives at `/`, the Vue chat at `/app`, and the standalone explanation page at `/guide.html` (`apps/web/public/guide.html`). The guide contains all workflows from `flow.md`, with chapter search, example-copy buttons, theme control, and mobile navigation. Run `bun run guide` after editing `flow.md`; `bun run build` regenerates it automatically. Landing preview messages are explicitly illustrative and do not create accounts/messages.
+The Vue chat lives at `/app`. The standalone guide at `/guide.html` is generated from `flow.md` by `bun run guide` or `bun run build`.
+
+The landing page at `/` includes Brick Plaza. Guests can explore and talk to its scripted builders. Signed-in users see up to five randomly selected Gather accounts, including offline and inactive accounts. The characters move locally. Choosing Message opens or creates a direct conversation, and only accounts enabled for sign-in can access their messages. The sample excludes the signed-in user and accounts with a block in either direction.
 
 ## Verification
 

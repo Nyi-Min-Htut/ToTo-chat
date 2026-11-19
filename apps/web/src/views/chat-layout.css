@@ -13,7 +13,9 @@
 
 .workspace .list-header h1 {
   margin-top: 0;
-  font-size: 26px;
+  font-size: 2rem;
+  line-height: 1.25;
+  letter-spacing: -.055em;
 }
 
 .workspace .new-button {
@@ -37,7 +39,7 @@
 
 .workspace .search-box input {
   min-width: 0;
-  font-size: 14px;
+  font-size: 1rem;
 }
 
 .workspace .search-box:focus-within,
@@ -48,16 +50,16 @@
 
 .workspace .section-caption {
   padding-block: 16px 8px;
-  font-size: 10px;
+  font-size: .75rem;
 }
 
 .workspace .connection,
 .workspace .thread-time {
-  font-size: 11px;
+  font-size: .75rem;
 }
 
 .workspace .thread-list .thread {
-  min-height: 64px;
+  min-height: 72px;
   border: 1px solid transparent;
   border-radius: 18px;
 }
@@ -73,11 +75,13 @@
 
 .workspace .thread-info strong,
 .workspace .message-bubble {
-  font-size: 14px;
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .workspace .thread-info > span {
-  font-size: 12px;
+  font-size: .875rem;
+  line-height: 1.4;
 }
 
 .workspace .chat-panel {
@@ -85,7 +89,8 @@
 }
 
 .workspace .chat-header {
-  height: 68px;
+  height: auto;
+  min-height: 68px;
   box-shadow: none;
 }
 
@@ -105,17 +110,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 16px;
+  font-size: 1.375rem;
+  line-height: 1.25;
 }
 
 .workspace .recipient-status {
-  font-size: 12px;
+  font-size: .875rem;
 }
 
 .workspace .retention-note {
-  margin: 0 auto 14px;
+  width: fit-content;
+  margin: 0 auto 16px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  background: var(--soft);
   color: var(--muted);
-  font-size: 12px;
+  font-size: .75rem;
   text-align: center;
 }
 
@@ -129,25 +139,91 @@
 }
 
 .workspace .message-meta {
-  font-size: 10px;
+  font-size: .75rem;
 }
 
 .workspace .composer {
-  min-height: 56px;
-  padding: 5px 5px 5px 16px;
-  border-radius: 24px;
+  min-height: 58px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 30px;
   box-shadow: none;
+  background: var(--surface);
 }
 
 .workspace .composer textarea {
   min-width: 0;
-  font-size: 16px;
+  min-height: 48px;
+  padding-block: 12px;
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .workspace .send-button {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
   border-radius: 50%;
+}
+
+.workspace .composer-tools {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.workspace .composer-tools .icon-button,
+.workspace .list-preferences .appearance-picker select {
+  min-height: 48px;
+}
+
+.workspace .composer-tools .icon-button {
+  min-width: 48px;
+}
+
+.workspace .typing-line {
+  height: auto;
+  min-height: 0;
+  font-size: .875rem;
+}
+
+.workspace .typing-line.typing-active {
+  min-height: 28px;
+}
+
+.workspace .typing-dots i {
+  width: 5px;
+  height: 5px;
+}
+
+.workspace .composer-caption,
+.workspace .bridge-note,
+.workspace .group-sender,
+.workspace .message-date,
+.workspace .connection-banner {
+  font-size: .75rem;
+}
+
+.workspace .load-older,
+.workspace .starter-chip,
+.workspace .composer-context,
+.workspace .device-bridge-button strong,
+.workspace .empty-small p {
+  font-size: .875rem;
+}
+
+.auth-page .auth-card label,
+.auth-page .auth-switch,
+.auth-page .auth-card .field-note {
+  font-size: .875rem;
+}
+
+.auth-page .auth-card input {
+  min-height: 52px;
+  font-size: 1rem;
+}
+
+.auth-page .auth-card-top > p,
+.auth-page .auth-submit {
+  font-size: 1rem;
 }
 
 .workspace .icon-button:focus-visible,
@@ -189,7 +265,7 @@
 }
 
 .workspace .list-footer strong {
-  font-size: 13px;
+  font-size: .875rem;
 }
 
 @media (max-width: 620px) {
@@ -203,16 +279,16 @@
     gap: 8px;
   }
 
+  .workspace .list-header h1 {
+    font-size: 2.25rem;
+  }
+
   .workspace .sidebar-brand > .icon-button,
   .workspace .chat-header .back-button,
   .workspace .list-footer .icon-button {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
     flex-shrink: 0;
-  }
-
-  .workspace .search-box input {
-    font-size: 16px;
   }
 
   .workspace .composer-caption {
