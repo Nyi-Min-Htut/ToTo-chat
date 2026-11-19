@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ArrowUp, Clock3, Gamepad2, MessageCircle, Paperclip, Pause, Play, Plus, Radio } from "lucide-vue-next";
+import { ArrowUp, Clock3, MessageCircle, Paperclip, Pause, Play, Plus, Radio } from "lucide-vue-next";
 import { legoAvatars } from "@chat/contracts/avatars";
-import BrickPlaza from "../components/BrickPlaza.vue";
 import MotionScene from "../components/MotionScene.vue";
 import ThemePicker from "../components/ThemePicker.vue";
 import { usePreferences } from "../state";
@@ -22,7 +21,6 @@ const demonstration = ref(false);
       </RouterLink>
       <nav aria-label="Main navigation">
         <a href="#crew">Avatars</a>
-        <a href="#plaza">Brick Plaza</a>
         <a href="/guide.html">Guide</a>
       </nav>
       <div class="gather-nav-actions">
@@ -38,7 +36,7 @@ const demonstration = ref(false);
           <p>Chat live with friends, send voice notes and files, and pick a LEGO-style avatar. Messages expire 24 hours after sending.</p>
           <div class="launch-actions">
             <RouterLink to="/app?mode=register" class="gather-pill gather-primary">Create an account</RouterLink>
-            <a href="#plaza" class="gather-pill gather-secondary"><Gamepad2 :size="19" /> Explore Brick Plaza</a>
+            <a href="#crew" class="gather-pill gather-secondary">See the avatars</a>
           </div>
         </div>
 
@@ -75,23 +73,14 @@ const demonstration = ref(false);
       <section id="crew" class="gather-section gather-crew">
         <div class="gather-section-intro">
           <h2>Meet the crew.</h2>
-          <p>Choose your character for Brick Plaza. In Gather, you can change your profile picture anytime.</p>
+          <p>Select a LEGO-style portrait to preview it above. You can change your Gather profile picture anytime.</p>
         </div>
-        <div class="crew-portraits" role="group" aria-label="Choose your plaza character">
+        <div class="crew-portraits" role="group" aria-label="Preview a LEGO-style portrait">
           <button v-for="(avatar, index) in legoAvatars" :key="avatar.url" type="button" :aria-pressed="index === selected" @click="selected = index">
             <img :src="avatar.url" alt="" width="256" height="256" loading="lazy" />
             <span>{{ avatar.name }}</span>
           </button>
         </div>
-      </section>
-
-      <section id="plaza" class="gather-section plaza-section">
-        <div class="gather-section-intro">
-          <h2>Brick Plaza</h2>
-          <p>Explore the clubhouse or sign in to meet up to five randomly selected Gather users. Walk up to a visitor or use the community board to start a real chat.</p>
-          <p id="plaza-help">Focus the plaza and use WASD or the arrow keys to run, Space to jump, and E to talk. On touch, use the buttons below the plaza.</p>
-        </div>
-        <BrickPlaza :avatar="explorer" />
       </section>
 
       <section class="gather-section gather-features" aria-labelledby="gather-features-title">

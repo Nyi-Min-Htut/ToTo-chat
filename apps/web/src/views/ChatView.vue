@@ -19,7 +19,6 @@ import {
   Trash2,
   RotateCcw,
   BookOpen,
-  Gamepad2,
   WifiOff,
   Eye,
   EyeOff,
@@ -387,7 +386,7 @@ async function submitAuth() {
     );
     password.value = "";
     client.setQueryData(["me"], result.user);
-    await router.replace(route.query.from === "plaza" ? { path: "/", hash: "#plaza" } : "/app");
+    await router.replace("/app");
   } catch (e) {
     authError.value = (e as Error).message;
   } finally {
@@ -1186,9 +1185,6 @@ onUnmounted(() => {
       <button type="button" class="device-bridge-button" :disabled="vaultBusy" @click="openVault"><Laptop :size="18" /><span><strong>My devices</strong><small>Phone ↔ laptop · your private space</small></span><ArrowUpRight :size="16" /></button>
       <div class="list-preferences">
         <ThemePicker />
-        <RouterLink :to="{ path: '/', hash: '#plaza' }" class="icon-button" title="Brick Plaza" aria-label="Open Brick Plaza">
-          <Gamepad2 :size="18" />
-        </RouterLink>
         <button
           type="button"
           class="icon-button"

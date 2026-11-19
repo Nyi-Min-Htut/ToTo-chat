@@ -207,9 +207,7 @@ Presence, typing, and rate limits work on **one backend instance only** and rese
 
 ## Interface and guide
 
-The Vue chat lives at `/app`. The standalone guide at `/guide.html` is generated from `flow.md` by `bun run guide` or `bun run build`.
-
-The landing page at `/` includes Brick Plaza. Guests can explore and talk to its scripted builders. Signed-in users see up to five randomly selected Gather accounts, including offline and inactive accounts. The characters move locally. Choosing Message opens or creates a direct conversation, and only accounts enabled for sign-in can access their messages. The sample excludes the signed-in user and accounts with a block in either direction.
+The landing page at `/` includes a LEGO-style portrait gallery and a chat preview. The Vue chat lives at `/app`. The standalone guide at `/guide.html` is generated from `flow.md` by `bun run guide` or `bun run build`.
 
 ## Verification
 

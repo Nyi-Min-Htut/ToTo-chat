@@ -3,8 +3,6 @@ import { stickerIds } from "./stickers";
 export * from "./stickers";
 export * from "./avatars";
 export const MESSAGE_RETENTION_MS = 24 * 60 * 60 * 1000;
-export const PLAZA_VISITOR_COUNT = 5;
-export const PLAZA_BOUNDS = { minX: -4.65, maxX: 4.65, minZ: -3.28, maxZ: 5.15, maxJump: .85 } as const;
 export const stickerSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("gather"), id: z.enum(stickerIds) }),
   z.object({ provider: z.literal("giphy"), id: z.string().regex(/^[a-zA-Z0-9]{1,80}$/) }),
@@ -58,13 +56,6 @@ export const directSchema = z.object({
 });
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const date = z.iso.datetime();
-const plazaVisitorSchema = z.object({
-  id: objectId,
-  username: z.string().min(1).max(30),
-  avatarUrl: z.string().nullable(),
-});
-export type PlazaVisitor = z.infer<typeof plazaVisitorSchema>;
-export const plazaVisitorsSchema = z.array(plazaVisitorSchema).max(PLAZA_VISITOR_COUNT);
 export const userResponseSchema = z.object({
   id: objectId,
   username: z.string().min(1),

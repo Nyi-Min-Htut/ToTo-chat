@@ -9,7 +9,6 @@ import {
   messageResponseSchema,
   historyResponseSchema,
   uploadResponseSchema,
-  plazaVisitorsSchema,
 } from "@chat/contracts";
 // Opt-in only. Never connect to or delete a development database in this suite.
 const enabled =
@@ -415,47 +414,6 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     );
     expect((await reply).message.content).toBe("reply");
     expect(leaked).toBe(false);
-  });
-  test("plaza samples five discoverable accounts and a sampled account opens a real chat", async () => {
-    const { ObjectId } = await import("mongodb");
-    const { contacts, conversations } = await import("./database");
-    const me = new ObjectId(alice.id);
-    const source = (await users.findOne({ _id: new ObjectId(bob.id) }))!;
-    const fixtures = Array.from({ length: 5 }, (_, index) => ({
-      ...source, _id: new ObjectId(), username: `plaza_builder_${index}`,
-      email: `plaza_builder_${index}@example.com`, isActive: index !== 4,
-    }));
-    await users.insertMany(fixtures);
-    const outbound = fixtures[2]!._id;
-    const inbound = fixtures[3]!._id;
-    const inactive = fixtures[4]!._id;
-    const blockedIds = [
-      { _id: new ObjectId(), ownerId: me, contactUserId: outbound },
-      { _id: new ObjectId(), ownerId: inbound, contactUserId: me },
-    ];
-    await contacts.insertMany(blockedIds.map(contact => ({ ...contact, status: "blocked", createdAt: new Date(), updatedAt: new Date() })));
-    let created: string | undefined;
-    try {
-      expect((await api("/plaza/visitors")).status).toBe(401);
-      const sample = plazaVisitorsSchema.parse((await api("/plaza/visitors", "GET", undefined, alice.accessToken)).data);
-      expect(sample).toHaveLength(5);
-      expect(new Set(sample.map(visitor => visitor.id)).size).toBe(5);
-      for (const visitor of sample) {
-        expect([alice.id, outbound.toHexString(), inbound.toHexString()]).not.toContain(visitor.id);
-      }
-      const visitor = sample.find(entry => entry.id === inactive.toHexString())!;
-      expect(visitor).toBeDefined();
-      const first = await api("/conversations/direct", "POST", { userId: visitor.id }, alice.accessToken);
-      expect(first.status).toBe(200);
-      created = first.data.id;
-      expect(first.data.peer.id).toBe(visitor.id);
-      const again = await api("/conversations/direct", "POST", { userId: visitor.id }, alice.accessToken);
-      expect(again.data.id).toBe(created);
-    } finally {
-      if (created) await conversations.deleteOne({ _id: new ObjectId(created) });
-      await contacts.deleteMany({ _id: { $in: blockedIds.map(contact => contact._id) } });
-      await users.deleteMany({ _id: { $in: fixtures.map(user => user._id) } });
-    }
   });
   test("profiles, groups, contacts, blocks, and validation", async () => {
     expect(
