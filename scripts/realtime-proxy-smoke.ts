@@ -44,11 +44,12 @@ const app = createApp(serveStatic).listen({ hostname: production && !combined ? 
 const api = `http://${production ? '[::1]' : '127.0.0.1'}:${app.server!.port}`;
 const web = `http://localhost:${port}`;
 const origin = production ? process.env.FRONTEND_URL! : web;
+const nativeWeb = production && process.env.GATHER_WEB_BIN;
 const command = production
-  ? ['bun', '--smol', 'serve.mjs']
+  ? nativeWeb ? [nativeWeb] : ['bun', '--smol', 'serve.mjs']
   : ['bun', './node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', String(port)];
 const child = combined ? undefined : Bun.spawn(command, {
-  cwd: new URL('../apps/web', import.meta.url).pathname,
+  cwd: new URL(nativeWeb ? '../' : '../apps/web', import.meta.url).pathname,
   env: { ...process.env, API_PROXY_TARGET: api, PORT: String(port) }, stdout: 'ignore', stderr: 'inherit',
 });
 const sockets: WebSocket[] = [];

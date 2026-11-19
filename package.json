@@ -14,7 +14,8 @@
     "dev:api": "bun run --filter @chat/api dev",
     "dev:web": "bun run --filter @chat/web dev",
     "dev:lan": "bun scripts/dev-lan.ts",
-    "test:realtime": "bun scripts/realtime-proxy-smoke.ts"
+    "test:realtime": "bun scripts/realtime-proxy-smoke.ts",
+    "test:chat-load": "bun scripts/chat-load.ts"
   },
   "devDependencies": {
     "marked": "^18.2.0"

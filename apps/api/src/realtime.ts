@@ -84,10 +84,16 @@ export class MemoryPresence implements PresenceAdapter {
 }
 export const presence = new MemoryPresence();
 const windows = new Map<string, { count: number; until: number }>();
+const rateLimitCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [key, value] of windows) {
+    if (value.until <= now) windows.delete(key);
+  }
+}, 60_000);
+rateLimitCleanup.unref();
+
 export function rateLimit(key: string, max = 120, ms = 60000) {
   const now = Date.now();
-  if (windows.size > 10000)
-    for (const [k, v] of windows) if (v.until <= now) windows.delete(k);
   const value = windows.get(key);
   if (!value || value.until <= now) {
     windows.set(key, { count: 1, until: now + ms });

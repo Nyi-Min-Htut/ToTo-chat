@@ -1,3 +1,8 @@
+FROM golang:1.26.11 AS web-proxy
+WORKDIR /src
+COPY apps/web/proxy/main.go .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /gather-web main.go
+
 FROM oven/bun:1.4.4
 WORKDIR /app
 
@@ -12,6 +17,8 @@ COPY apps/ apps/
 COPY packages/ packages/
 COPY scripts/build-guide.ts scripts/
 RUN bun run build
+
+COPY --from=web-proxy /gather-web /usr/local/bin/gather-web
 
 ENV NODE_ENV=production
 CMD ["bun", "--smol", "apps/api/src/index.ts"]

@@ -202,6 +202,7 @@ const history = useQuery({
     ),
   enabled: computed(() => signedIn.value && !!activeId.value),
   staleTime: 10000,
+  gcTime: 60_000,
 });
 const older = ref<ChatMessage[]>([]);
 const olderCursor = ref<string | null>();
@@ -472,8 +473,10 @@ function mergeMessage(message: ChatMessage) {
         }
       : current,
   );
-  if (message.conversationId === activeId.value)
-    older.value = older.value.map((m) => (m.id === message.id ? message : m));
+  if (message.conversationId === activeId.value) {
+    const index = older.value.findIndex((m) => m.id === message.id);
+    if (index !== -1) older.value[index] = message;
+  }
 }
 async function transmit(message: ChatMessage) {
   message.failed = false;
@@ -637,7 +640,7 @@ let hasConnected = false;
 let refreshThreadsTimer: ReturnType<typeof setTimeout> | undefined;
 function refreshThreads() {
   if (refreshThreadsTimer) return;
-  refreshThreadsTimer = setTimeout(() => { refreshThreadsTimer = undefined; void client.invalidateQueries({ queryKey: ["conversations"] }); }, 120);
+  refreshThreadsTimer = setTimeout(() => { refreshThreadsTimer = undefined; void client.invalidateQueries({ queryKey: ["conversations"] }); }, 750);
 }
 let stopped = true;
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1036,7 +1039,6 @@ onUnmounted(() => {
       </header>
       <div class="list-header">
         <div>
-          <span class="eyebrow">YOUR EVERYDAY PEOPLE</span>
           <h1>
             Messages
             <span class="count">{{ threads.data.value?.length ?? 0 }}</span>
@@ -1636,6 +1638,8 @@ onUnmounted(() => {
     </dialog>
   </main>
 </template>
+
+<style src="./chat-layout.css"></style>
 
 <style scoped>
 .message-notification {

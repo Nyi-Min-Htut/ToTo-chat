@@ -93,14 +93,21 @@ export async function sendMessage(
   try {
     await session.withTransaction(async () => {
       const now = new Date();
+      const messageId = new ObjectId();
       const t = await conversations.findOneAndUpdate(
         { _id: conversationId, "participants.userId": senderId },
-        { $inc: { sequence: 1 }, $set: { updatedAt: now } },
-        { session, returnDocument: "after" },
+        {
+          $inc: { sequence: 1 },
+          $set: {
+            updatedAt: now,
+            lastMessage: { messageId, content: content.slice(0, 160), senderId, createdAt: now },
+          },
+        },
+        { session, returnDocument: "after", projection: { sequence: 1 } },
       );
       if (!t) throw new HttpError(404, "Conversation not found");
       result = {
-        _id: new ObjectId(),
+        _id: messageId,
         conversationId,
         senderId,
         type: input.type ?? "text",
@@ -116,20 +123,6 @@ export async function sendMessage(
         sequence: t.sequence,
       };
       await messages.insertOne(result, { session });
-      await conversations.updateOne(
-        { _id: conversationId },
-        {
-          $set: {
-            lastMessage: {
-              messageId: result._id,
-              content: content.slice(0, 160),
-              senderId,
-              createdAt: now,
-            },
-          },
-        },
-        { session },
-      );
     });
   } catch (e) {
     if ((e as { code: number }).code === 11000) {

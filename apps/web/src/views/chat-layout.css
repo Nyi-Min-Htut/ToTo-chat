@@ -1,0 +1,162 @@
+/* Material-style shapes and touch targets use the active Gather theme tokens. */
+.workspace .conversation-panel {
+  min-width: 0;
+}
+
+.workspace .sidebar-brand {
+  padding-block: 18px;
+}
+
+.workspace .list-header {
+  padding-block: 12px 16px;
+}
+
+.workspace .list-header h1 {
+  margin-top: 0;
+  font-size: 26px;
+}
+
+.workspace .new-button {
+  width: 48px;
+  height: 48px;
+  margin-top: 0;
+  border-radius: 16px;
+  background: var(--soft);
+}
+
+.workspace .search-box {
+  min-height: 48px;
+  padding-inline: 16px;
+  border-radius: 24px;
+}
+
+.workspace .search-box input {
+  min-width: 0;
+  font-size: 14px;
+}
+
+.workspace .section-caption {
+  padding-block: 16px 8px;
+  font-size: 10px;
+}
+
+.workspace .connection,
+.workspace .thread-time {
+  font-size: 11px;
+}
+
+.workspace .thread-list .thread {
+  min-height: 64px;
+  border-radius: 24px;
+}
+
+.workspace .thread.selected::before {
+  display: none;
+}
+
+.workspace .thread-info strong,
+.workspace .message-bubble {
+  font-size: 14px;
+}
+
+.workspace .thread-info > span {
+  font-size: 12px;
+}
+
+.workspace .chat-panel {
+  background-image: none;
+}
+
+.workspace .chat-header {
+  height: 68px;
+  box-shadow: none;
+}
+
+.workspace .chat-header .avatar {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.workspace .chat-header > div {
+  min-width: 0;
+}
+
+.workspace .chat-header h2 {
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+
+.workspace .recipient-status {
+  font-size: 12px;
+}
+
+.workspace .message-bubble {
+  border-radius: 20px 20px 20px 6px;
+  box-shadow: none;
+}
+
+.workspace .own .message-bubble {
+  border-radius: 20px 20px 6px 20px;
+}
+
+.workspace .message-meta {
+  font-size: 10px;
+}
+
+.workspace .composer {
+  min-height: 56px;
+  padding: 5px 5px 5px 16px;
+  border-radius: 24px;
+  box-shadow: none;
+}
+
+.workspace .composer textarea {
+  min-width: 0;
+  font-size: 16px;
+}
+
+.workspace .send-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.workspace .icon-button:focus-visible,
+.workspace .thread:focus-visible,
+.workspace .send-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (max-width: 620px) {
+  .workspace .chat-header,
+  .workspace .message-list,
+  .workspace .composer-area {
+    padding-inline: 12px;
+  }
+
+  .workspace .chat-header {
+    gap: 8px;
+  }
+
+  .workspace .sidebar-brand > .icon-button,
+  .workspace .chat-header .back-button,
+  .workspace .list-footer .icon-button {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+
+  .workspace .search-box input {
+    font-size: 16px;
+  }
+
+  .workspace .composer-caption {
+    display: none;
+  }
+}

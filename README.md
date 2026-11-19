@@ -57,7 +57,7 @@ Connect the same GitHub repository and branch to two services in the same Railwa
 
 | Railway setting | `chat-api` service | `web` service |
 | --- | --- | --- |
-| Start Command | Clear the override to use the Dockerfile default | `bun --smol apps/web/serve.mjs` |
+| Start Command | Clear the override to use the Dockerfile default | `gather-web` |
 | Healthcheck Path | `/health/ready` | `/api/v1/health` |
 | Public Networking | Optional | Generate a Railway domain or attach your custom domain |
 
@@ -65,11 +65,27 @@ Connect the same GitHub repository and branch to two services in the same Railwa
 2. In `web` variables set `API_PROXY_TARGET=http://${{chat-api.RAILWAY_PRIVATE_DOMAIN}}:3001`. If the API has a different service name, use its name in the reference. Set `PORT=3000` for `web` and set its public domain target port to `3000`. The browser uses the frontend domain for HTTP, media, and WebSocket requests.
 3. Make sure MongoDB Atlas allows the API deployment's outbound IP under Network Access and the database user can initialize indexes. Deploy the API and then the web service. Open `/app` on the web domain to verify sign-in and chat. Use one API replica because presence and rate limits are in memory.
 
+The `gather-web` start command runs a compiled Go static server and HTTP/WebSocket proxy without starting a Bun process. To switch an existing web service, change its Start Command to `gather-web` and deploy the updated Dockerfile. Keep its current variables, domain, and target port. The API continues to start with Bun. For local use without Docker, the Bun server remains available with `bun --smol apps/web/serve.mjs` after building the site.
+
 If the web domain displays a Railway 502 page, check the web Start Command, domain target port, and the `Web frontend listening` line in Deploy Logs. The web domain's `/health/live` checks the frontend listener. If it returns 200 but `/api/v1/health` returns a JSON 502, check the API service's private domain, listening port, and `HOST`. On the API domain, `/health/ready` verifies database access.
 
 In Railway, open the service's deployment and check **Build Logs** for image build failures and **Deploy Logs** for runtime errors. Structured runtime entries include `module` and `event` for API startup, HTTP, WebSocket, media, and frontend proxy failures. Filter by a module with a query such as `@module:web.proxy`. Browser-only failures can be inspected in the browser developer tools.
 
 The earlier implementation updated the local configuration to use `chat_application` and generated missing JWT secrets without printing them. Existing legacy database records are preserved in their original database. The new document/session schema is not a migration of the previous Redis-based application's data. Do not point it at old collections without a separate data/index migration.
+
+## Measure chat latency and Railway memory
+
+1. In Railway, open **Metrics** for both the web and API services and record their typical memory and CPU over a few idle minutes.
+2. Sign up 10 dedicated test accounts. Save their login credentials in a JSON file outside the repo. Use an array containing one `{"identifier":"test-user","password":"test-password"}` object per account.
+3. Run the load test from the repo root against your web origin. It creates a test group and saves real text messages. You can pass the printed group ID as a fourth argument to reuse the same group with the same accounts.
+
+   ```sh
+   bun run test:chat-load https://YOUR-WEB-DOMAIN /path/to/test-accounts.json 180
+   ```
+
+4. Compare the memory and CPU graphs across the printed traffic interval and the subsequent idle period. Look at both services. For each service, subtract its typical idle RAM from its peak during the test to estimate the additional RAM used for the workload. Compare the same user count, duration, and deployment settings when testing another revision.
+
+The runner connects 2–30 accounts and rotates through them at one text message per second total. It prints p50, p95, and maximum latency for saves and WebSocket deliveries, along with HTTP errors, missed deliveries, and unexpected disconnects. A 180-second run with 10 clients attempts 180 sends and expects 1,800 WebSocket deliveries, including each sender's acknowledgment event. The test exercises a shared text conversation. Voice, file transfers, and browser rendering use different resources.
 
 ## Architecture and database
 
