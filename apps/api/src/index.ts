@@ -6,9 +6,12 @@ try {
   database = await import("./database");
   const { connect, mongo } = database;
   const { createApp } = await import("./app");
+  const serveStatic = config.SERVE_WEB === "true"
+    ? await (await import("../../web/static")).createStaticHandler()
+    : undefined;
   await connect();
-  const app = createApp().listen({ hostname: config.HOST, port: config.PORT });
-  console.log(`Chat API listening on port ${config.PORT}`);
+  const app = createApp(serveStatic).listen({ hostname: config.HOST, port: config.PORT });
+  console.log(`${serveStatic ? "Chat web and API" : "Chat API"} listening on port ${config.PORT}`);
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;

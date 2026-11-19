@@ -3,11 +3,12 @@ import type { Sticker } from "@chat/contracts";
 import { config } from "./config";
 export const mongo = new MongoClient(config.MONGODB_URI, {
   ...(config.NODE_ENV === "production" ? {
+    maxPoolSize: 5,
+    maxIdleTimeMS: 60_000,
     tls: true,
     tlsAllowInvalidCertificates: false,
     tlsAllowInvalidHostnames: false,
-  } : {}),
-  maxPoolSize: 20,
+  } : { maxPoolSize: 20 }),
   serverSelectionTimeoutMS: 10000,
   connectTimeoutMS: 10000,
   socketTimeoutMS: 15000,

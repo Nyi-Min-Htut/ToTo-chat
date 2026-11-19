@@ -16,7 +16,7 @@ import {
 } from "./repositories";
 import { changeMessage, sendMessage } from "./messaging";
 import { socketEvent } from "./schemas";
-export function createApp() {
+export function createApp(serveStatic?: (pathname: string, method: string) => Promise<Response>) {
   const sockets = new Map<
     string,
     {
@@ -157,6 +157,12 @@ export function createApp() {
   };
   return new Elysia({ normalize: false, serve: { maxRequestBodySize: 2 * 1024 * 1024 + 32768 } })
     .onRequest(({ request, set, server }) => {
+      const path = new URL(request.url).pathname;
+      if (serveStatic && path !== "/api" && !path.startsWith("/api/") &&
+          path !== "/ws" && path !== "/health" && !path.startsWith("/health/")) {
+        return serveStatic(path, request.method);
+      }
+
       set.headers["x-content-type-options"] = "nosniff";
       set.headers["cache-control"] = "no-store";
       set.headers["referrer-policy"] = "no-referrer";
@@ -179,7 +185,6 @@ export function createApp() {
         set.status = 204;
         return "";
       }
-      const path = new URL(request.url).pathname;
       const ip = server?.requestIP(request)?.address ?? "local";
       try {
         rateLimit(`http:${ip}`, 300);

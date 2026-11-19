@@ -3,6 +3,7 @@ import { ConfigurationError } from "./log";
 
 const configSchema = z.object({
   FILE_ENCRYPTION_KEY: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
+  SERVE_WEB: z.enum(["true", "false"]).default("false"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   HOST: z.string().default("0.0.0.0"),
   FRONTEND_URL: z.url().default("http://localhost:3000"),

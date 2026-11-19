@@ -1,8 +1,7 @@
-import { createReadStream } from "node:fs";
 import { createServer, request as requestHttp } from "node:http";
 import { request as requestHttps } from "node:https";
-import { extname, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { Readable } from "node:stream";
+import { createStaticHandler } from "./static.ts";
 import { logError } from "../api/src/log.ts";
 
 function startupFailure(diagnostic) {
@@ -15,9 +14,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   startupFailure("PORT must be an integer between 1 and 65535");
 }
 
-const dist = fileURLToPath(new URL("./dist", import.meta.url));
-const index = Bun.file(resolve(dist, "index.html"));
-if (!(await index.exists())) startupFailure("Run the web build before starting the server");
+const serveStatic = await createStaticHandler().catch(error => startupFailure(error.message));
 
 const target = process.env.API_PROXY_TARGET;
 const upstream = target ? URL.parse(target) : null;
@@ -82,34 +79,10 @@ async function serve(req, res) {
     res.end(req.method === "HEAD" ? undefined : JSON.stringify({ ok: true, service: "chat-web" }));
     return;
   }
-  let path;
-  try {
-    path = resolve(dist, "." + decodeURIComponent(url.pathname));
-  } catch {
-    res.writeHead(400).end();
-    return;
-  }
-  if (path !== dist && !path.startsWith(dist + sep)) {
-    res.writeHead(403).end();
-    return;
-  }
-
-  let file = path === dist ? index : Bun.file(path);
-  if (!(await file.exists())) {
-    if (url.pathname.startsWith("/assets/") || extname(path)) {
-      res.writeHead(404).end();
-      return;
-    }
-    file = index;
-  }
-  res.writeHead(200, {
-    "Content-Type": file.type,
-    "Content-Length": file.size,
-    "Cache-Control": path.startsWith(resolve(dist, "assets") + sep)
-      ? "public, max-age=31536000, immutable" : "no-cache",
-  });
-  if (req.method === "HEAD") res.end();
-  else createReadStream(file.name).on("error", error => {
+  const response = await serveStatic(url.pathname, req.method);
+  res.writeHead(response.status, Object.fromEntries(response.headers));
+  if (!response.body) res.end();
+  else Readable.fromWeb(response.body).on("error", error => {
     logError("web.static", "stream", error);
     res.destroy(error);
   }).pipe(res);

@@ -40,11 +40,24 @@ Bun loads `apps/api/.env` when running from that package. Startup validates conf
 
 ## Deploy to Railway from GitHub
 
+### One service for lower RAM usage
+
+The API can serve the built website and browser WebSockets directly with `SERVE_WEB=true`. This runs one Bun process and removes the HTTP and WebSocket proxy hop. For an existing Railway deployment, configure the service that already owns your web domain:
+
+1. Keep Root Directory `/` and leave Custom Build Command blank so Railway uses the root Dockerfile. Clear the Start Command override to use the Dockerfile command, or set it to `bun --smol apps/api/src/index.ts`.
+2. Add the API service's database, JWT, and file encryption variables to this service. Keep the same database name, JWT secrets, and file encryption key so existing sessions and encrypted uploads carry over. Set `NODE_ENV=production`, `SERVE_WEB=true`, and `FRONTEND_URL` to the existing public HTTPS origin.
+3. Set `HOST=0.0.0.0` and `PORT` to the domain's existing target port (for example, `8080`). Set Healthcheck Path to `/health/ready` and replicas to one. Remove `API_PROXY_TARGET` from this service.
+4. Confirm Atlas allows the web service's outbound IPs. Deploy the service. Check `/health/ready` and `/api/v1/health` on the web domain, then sign in at `/app` and send a message. Stop the separate API service after verifying the combined deployment so Railway runs only one process.
+
+The production MongoDB pool retains at most five application connections per server and closes idle connections after 60 seconds. Requests may wait for a connection during bursts. MongoDB topology monitoring uses separate connections.
+
+### Two services
+
 Connect the same GitHub repository and branch to two services in the same Railway project and environment. The examples below use `chat-api` for the backend and `web` for the frontend. Set each service's Root Directory to `/` and clear old custom Build Commands and Dockerfile overrides so Railway detects the root `Dockerfile`. The image builds the Bun workspace, including the production website and shared packages.
 
 | Railway setting | `chat-api` service | `web` service |
 | --- | --- | --- |
-| Start Command | Clear the override to use the Dockerfile default | `bun apps/web/serve.mjs` |
+| Start Command | Clear the override to use the Dockerfile default | `bun --smol apps/web/serve.mjs` |
 | Healthcheck Path | `/health/ready` | `/api/v1/health` |
 | Public Networking | Optional | Generate a Railway domain or attach your custom domain |
 

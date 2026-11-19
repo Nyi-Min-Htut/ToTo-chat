@@ -14,4 +14,4 @@ COPY scripts/build-guide.ts scripts/
 RUN bun run build
 
 ENV NODE_ENV=production
-CMD ["bun", "apps/api/src/index.ts"]
+CMD ["bun", "--smol", "apps/api/src/index.ts"]

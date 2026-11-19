@@ -1,8 +1,9 @@
-// Real Elysia/JWT/WebSocket + web proxy, with isolated in-memory database fixtures.
+// Real Elysia/JWT/WebSocket with isolated in-memory database fixtures.
 // Runs separately so module mocks cannot affect unit tests or the developer's API.
 import { mock } from 'bun:test';
 import { createRequire } from 'node:module';
-const production = process.argv.includes('--production');
+const combined = process.argv.includes('--combined');
+const production = combined || process.argv.includes('--production');
 const requireApi = createRequire(new URL('../apps/api/package.json', import.meta.url));
 const { ObjectId } = await import(requireApi.resolve('mongodb'));
 const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('probe') });
@@ -38,14 +39,15 @@ mock.module('../apps/api/src/database', () => ({
 const { createApp } = await import('../apps/api/src/app');
 const { createSession, cookieName, refreshCookie } = await import('../apps/api/src/auth');
 const { SignJWT } = await import(requireApi.resolve('jose'));
-const app = createApp().listen({ hostname: production ? '::' : '127.0.0.1', port: 0 });
+const serveStatic = combined ? await (await import('../apps/web/static')).createStaticHandler() : undefined;
+const app = createApp(serveStatic).listen({ hostname: production && !combined ? '::' : '127.0.0.1', port: combined ? port : 0 });
 const api = `http://${production ? '[::1]' : '127.0.0.1'}:${app.server!.port}`;
 const web = `http://localhost:${port}`;
 const origin = production ? process.env.FRONTEND_URL! : web;
 const command = production
-  ? ['bun', 'serve.mjs']
+  ? ['bun', '--smol', 'serve.mjs']
   : ['bun', './node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', String(port)];
-const child = Bun.spawn(command, {
+const child = combined ? undefined : Bun.spawn(command, {
   cwd: new URL('../apps/web', import.meta.url).pathname,
   env: { ...process.env, API_PROXY_TARGET: api, PORT: String(port) }, stdout: 'ignore', stderr: 'inherit',
 });
@@ -67,10 +69,10 @@ try {
     try { if ((await fetch(web, { signal: AbortSignal.timeout(300) })).ok) { running = true; break; } } catch {}
     await Bun.sleep(100);
   }
-  assert(running, 'isolated web proxy starts');
+  assert(running, 'isolated web server starts');
   if (production) {
     const live = await fetch(`${web}/health/live`);
-    assert(live.ok && (await live.json() as { service: string }).service === 'chat-web', 'web liveness identifies the frontend');
+    assert(live.ok && (await live.json() as { ok: boolean }).ok, 'web liveness responds');
     assert((await fetch(`${web}/app`)).ok, 'production serves the SPA on direct navigation');
     assert((await fetch(`${web}/api/v1/health`)).ok, 'Railway web readiness reaches the API');
   }
@@ -79,26 +81,27 @@ try {
   const list = await responseList.json() as any[];
   assert(responseList.ok && list.length === 50 && peerLookups === 1 && list[0].peer.username === 'peer', '50 conversations use one peer-profile lookup');
   const socket = await ready(tokens.accessToken);
-  assert(socket.readyState === WebSocket.OPEN, 'API accepts authenticated WebSocket through web proxy');
+  assert(socket.readyState === WebSocket.OPEN, 'API accepts authenticated WebSocket on the web origin');
   const pong = new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('No pong')), 3000);
     socket.onmessage = event => { if (JSON.parse(String(event.data)).type === 'pong') { clearTimeout(timer); resolve(); } };
   });
   socket.send(JSON.stringify({ type: 'ping' })); await pong;
-  assert(true, 'authenticated ping/pong traverses proxy');
+  assert(true, 'authenticated WebSocket ping/pong works');
   let rejected = false;
   try { await ready(tokens.accessToken, 'https://untrusted.example'); } catch { rejected = true; }
-  assert(rejected, 'proxy preserves origin validation for untrusted WebSockets');
+  assert(rejected, 'WebSocket rejects an untrusted origin');
   const expired = await new SignJWT({ sid: session._id.toHexString() }).setProtectedHeader({ alg: 'HS256' }).setSubject(account._id.toHexString()).setIssuer('chat-api').setAudience('access').setExpirationTime('1s').sign(new TextEncoder().encode(process.env.JWT_ACCESS_SECRET));
   await Bun.sleep(1200);
   rejected = false; try { await ready(expired); } catch { rejected = true; }
   assert(rejected, 'expired access cookie rejects upgrade');
   const response = await fetch(`${web}/api/auth/refresh`, { method: 'POST', headers: { Origin: origin, Cookie: `${refreshCookie}=${tokens.refreshToken}`, 'Content-Type': 'application/json' }, body: '{}' });
-  assert(response.ok, 'rotating refresh works through the same proxy origin');
+  assert(response.ok, 'rotating refresh works on the web origin');
   const renewed = await response.json() as { accessToken: string };
   assert((await ready(renewed.accessToken)).readyState === WebSocket.OPEN, 'renewed cookie restores WebSocket connection');
 } finally {
   for (const socket of sockets) socket.close();
-  child.kill(); await child.exited;
+  child?.kill();
+  await child?.exited;
   await app.stop(true);
 }
