@@ -2,8 +2,21 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigurationError } from "../api/src/log";
 
-export async function createStaticHandler() {
-  const dist = fileURLToPath(new URL("./dist", import.meta.url));
+const contentSecurityPolicy = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://*.giphy.com",
+  "font-src 'self'",
+  "media-src 'self' blob:",
+  "connect-src 'self' https://api.giphy.com",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+export async function createStaticHandler(directory = new URL("./dist", import.meta.url)) {
+  const dist = fileURLToPath(directory);
   const assets = resolve(dist, "assets") + sep;
   const index = Bun.file(resolve(dist, "index.html"));
   if (!(await index.exists())) {
@@ -33,6 +46,14 @@ export async function createStaticHandler() {
     }
     return new Response(method === "HEAD" ? null : file, {
       headers: {
+        "Content-Security-Policy": contentSecurityPolicy,
+        "Permissions-Policy": "camera=(), geolocation=(), microphone=(self)",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        ...(process.env.NODE_ENV === "production"
+          ? { "Strict-Transport-Security": "max-age=31536000" }
+          : {}),
         "Content-Type": file.type,
         "Content-Length": String(file.size),
         "Cache-Control": path.startsWith(assets)

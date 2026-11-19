@@ -2,6 +2,7 @@
 // Runs separately so module mocks cannot affect unit tests or the developer's API.
 import { mock } from 'bun:test';
 import { createRequire } from 'node:module';
+import { MESSAGE_RETENTION_MS } from '../packages/contracts/src/index';
 const combined = process.argv.includes('--combined');
 const production = combined || process.argv.includes('--production');
 const requireApi = createRequire(new URL('../apps/api/package.json', import.meta.url));
@@ -24,6 +25,7 @@ const threads = Array.from({ length: 50 }, () => ({ _id: new ObjectId(), type: '
 const cursor = { sort() { return this; }, limit() { return this; }, toArray: async () => threads };
 mock.module('../apps/api/src/database', () => ({
   db: { collection: () => ({}), command: async () => ({ ok: 1 }) },
+  messageCutoff: () => new Date(Date.now() - MESSAGE_RETENTION_MS),
   users: { findOne: async () => account, find: () => { peerLookups++; return { toArray: async () => [peer] }; } },
   sessions: {
     insertOne: async (value: any) => { session = value; },
@@ -92,7 +94,7 @@ try {
   let rejected = false;
   try { await ready(tokens.accessToken, 'https://untrusted.example'); } catch { rejected = true; }
   assert(rejected, 'WebSocket rejects an untrusted origin');
-  const expired = await new SignJWT({ sid: session._id.toHexString() }).setProtectedHeader({ alg: 'HS256' }).setSubject(account._id.toHexString()).setIssuer('chat-api').setAudience('access').setExpirationTime('1s').sign(new TextEncoder().encode(process.env.JWT_ACCESS_SECRET));
+  const expired = await new SignJWT({ sid: session._id.toHexString() }).setProtectedHeader({ alg: 'HS256' }).setSubject(account._id.toHexString()).setIssuer('chat-api').setAudience('access').setJti(crypto.randomUUID()).setIssuedAt().setExpirationTime('1s').sign(new TextEncoder().encode(process.env.JWT_ACCESS_SECRET));
   await Bun.sleep(1200);
   rejected = false; try { await ready(expired); } catch { rejected = true; }
   assert(rejected, 'expired access cookie rejects upgrade');

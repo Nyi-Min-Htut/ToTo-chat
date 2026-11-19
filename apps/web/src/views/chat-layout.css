@@ -112,6 +112,13 @@
   font-size: 12px;
 }
 
+.workspace .retention-note {
+  margin: 0 auto 14px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
 .workspace .message-bubble {
   border-radius: 20px 20px 20px 6px;
   box-shadow: none;

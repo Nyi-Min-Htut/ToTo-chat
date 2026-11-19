@@ -21,4 +21,4 @@ RUN bun run build
 COPY --from=web-proxy /gather-web /usr/local/bin/gather-web
 
 ENV NODE_ENV=production
-CMD ["bun", "--smol", "apps/api/src/index.ts"]
+CMD ["bun", "--smol", "apps/api/dist/index.js"]

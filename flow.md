@@ -248,6 +248,8 @@ On a narrow window, the conversation list and active chat occupy separate views.
 
 ### My devices and attachments
 
+Messages and attachments disappear 72 hours after sending. This applies to every conversation, including My devices and older messages. Downloaded copies stay on your device.
+
 Choose **My devices**, then sign into the same account at the same server URL on a second device. Send a file on the phone and find it in that private conversation on the laptop. Tap the download icon to save it; the app does not silently write to disk. The laptop hosting the server must remain awake/reachable.
 
 For trusted same-Wi-Fi development, stop the current dev command and run `bun run dev:lan`; open its printed URL on both devices. It configures the exact browser origin automatically. This local HTTP flow is not encrypted and does not support phone microphone recording. Everyday secure access requires HTTPS/WSS hosting. README.md explains setup and encryption-key handling.

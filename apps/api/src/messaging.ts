@@ -3,6 +3,8 @@ import { getSticker, stickerSchema, type Sticker, reactionEmoji } from "@chat/co
 import { ObjectId } from "mongodb";
 import {
   conversations,
+  db,
+  messageCutoff,
   messages,
   mongo,
   type StoredMessage,
@@ -39,6 +41,43 @@ export interface SendInput {
   attachments?: Attachment[];
   replyTo?: string | null;
 }
+async function removeMessageAttachment(attachment: Attachment) {
+  const match = /^(media|voice):([a-f0-9]{24})$/.exec(attachment.key);
+  if (!match) return;
+  const id = objectId(match[2]!);
+  if (match[1] === "media") await (await import("./files")).removeStoredFile(id);
+  else await db.collection("voice_clips").deleteOne({ _id: id });
+}
+
+export async function purgeExpiredMessages(cutoff = messageCutoff()) {
+  await conversations.updateMany(
+    { "lastMessage.createdAt": { $lte: cutoff } },
+    { $unset: { lastMessage: "" } },
+  );
+  const expired = messages.find(
+    { createdAt: { $lte: cutoff } },
+    { projection: { _id: 1, attachments: 1 } },
+  ).batchSize(100);
+  let removable: ObjectId[] = [];
+  for await (const message of expired) {
+    try {
+      // Retain the attachment references until storage cleanup succeeds.
+      for (const attachment of message.attachments ?? [])
+        await removeMessageAttachment(attachment);
+    } catch (error) {
+      logError("api.messaging", "retention.attachment", error);
+      continue;
+    }
+    removable.push(message._id);
+    if (removable.length === 100) {
+      await messages.deleteMany({ _id: { $in: removable }, createdAt: { $lte: cutoff } });
+      removable = [];
+    }
+  }
+  if (removable.length)
+    await messages.deleteMany({ _id: { $in: removable }, createdAt: { $lte: cutoff } });
+}
+
 export async function sendMessage(
   conversationId: ObjectId,
   senderId: ObjectId,
@@ -75,6 +114,8 @@ export async function sendMessage(
     clientMessageId: input.clientMessageId,
   });
   if (existing) {
+    if (existing.createdAt <= messageCutoff())
+      throw new HttpError(410, "Message expired");
     if (!same(existing))
       throw new HttpError(409, "Message identifier already used");
     return serializeMessage(existing);
@@ -85,6 +126,7 @@ export async function sendMessage(
       _id: objectId(input.replyTo),
       conversationId,
       deletedAt: null,
+      createdAt: { $gt: messageCutoff() },
     }))
   )
     throw new HttpError(400, "Reply target not found");
@@ -130,6 +172,8 @@ export async function sendMessage(
         senderId,
         clientMessageId: input.clientMessageId,
       });
+      if (duplicate && duplicate.createdAt <= messageCutoff())
+        throw new HttpError(410, "Message expired");
       if (duplicate && same(duplicate)) return serializeMessage(duplicate);
       throw new HttpError(409, "Message identifier already used");
     }
@@ -165,6 +209,7 @@ export async function history(
   const page = await messages
     .find({
       conversationId,
+      createdAt: { $gt: messageCutoff() },
       ...(before
         ? {
             $or: [
@@ -199,7 +244,7 @@ export async function changeMessage(
   user: Account,
   content?: string,
 ) {
-  const m = await messages.findOne({ _id: id });
+  const m = await messages.findOne({ _id: id, createdAt: { $gt: messageCutoff() } });
   if (!m) throw new HttpError(404, "Message not found");
   const thread = await requireMember(m.conversationId, user._id);
   if (!m.senderId.equals(user._id) && user.role !== "admin")
@@ -208,7 +253,7 @@ export async function changeMessage(
   if (m.sticker && content !== undefined) throw new HttpError(400, "Stickers cannot be edited");
   const now = new Date();
   const result = await messages.findOneAndUpdate(
-    { _id: id, deletedAt: null },
+    { _id: id, deletedAt: null, createdAt: { $gt: messageCutoff() } },
     {
       $set:
         content === undefined
@@ -230,14 +275,8 @@ export async function changeMessage(
   );
   if (content === undefined) {
     for (const attachment of m.attachments) {
-      if (/^media:[a-f0-9]{24}$/.test(attachment.key)) {
-        try { await (await import("./files")).removeStoredFile(objectId(attachment.key.slice(6))); }
-        catch (error) { logError("api.messaging", "attachment.cleanup", error); }
-      }
-      if (/^voice:[a-f0-9]{24}$/.test(attachment.key)) {
-        try { await (await import("./database")).db.collection("voice_clips").deleteOne({ _id: objectId(attachment.key.slice(6)) }); }
-        catch (error) { logError("api.messaging", "voice.cleanup", error); }
-      }
+      try { await removeMessageAttachment(attachment); }
+      catch (error) { logError("api.messaging", "attachment.cleanup", error); }
     }
   }
   const message = serializeMessage(result);
@@ -254,12 +293,12 @@ export async function changeMessage(
 export async function reactToMessage(id: ObjectId, userId: ObjectId, emoji: string | null) {
   if (emoji !== null && !reactionEmoji.includes(emoji as typeof reactionEmoji[number]))
     throw new HttpError(400, "Unsupported reaction");
-  const m = await messages.findOne({ _id: id, deletedAt: null });
+  const m = await messages.findOne({ _id: id, deletedAt: null, createdAt: { $gt: messageCutoff() } });
   if (!m) throw new HttpError(404, "Message not found");
   const thread = await requireMember(m.conversationId, userId);
   await contactRepository.checkBlocked(userId, thread.participants.map(p => p.userId).filter(id => !id.equals(userId)));
   // One reaction per member, replaced atomically so concurrent taps cannot duplicate it.
-  const result = await messages.findOneAndUpdate({ _id: id, deletedAt: null }, [{ $set: {
+  const result = await messages.findOneAndUpdate({ _id: id, deletedAt: null, createdAt: { $gt: messageCutoff() } }, [{ $set: {
     reactions: { $concatArrays: [
       { $filter: { input: { $ifNull: ["$reactions", []] }, as: "r", cond: { $ne: ["$$r.userId", userId] } } },
       emoji === null ? [] : [{ userId, emoji }],

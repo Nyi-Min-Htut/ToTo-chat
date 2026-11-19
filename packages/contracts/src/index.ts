@@ -2,6 +2,7 @@ import { z } from "zod";
 import { stickerIds } from "./stickers";
 export * from "./stickers";
 export * from "./avatars";
+export const MESSAGE_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
 export const stickerSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("gather"), id: z.enum(stickerIds) }),
   z.object({ provider: z.literal("giphy"), id: z.string().regex(/^[a-zA-Z0-9]{1,80}$/) }),
@@ -77,7 +78,7 @@ export const conversationResponseSchema = z.object({
   peer: userResponseSchema,
   updatedAt: date,
   lastMessage: z
-    .object({ content: z.string(), senderId: objectId })
+    .object({ content: z.string(), senderId: objectId, createdAt: date.optional() })
     .nullable()
     .optional(),
   participants: z.array(z.object({ userId: objectId })).optional(),

@@ -7,7 +7,7 @@
   ],
   "scripts": {
     "dev": "bun run --parallel --filter '@chat/*' dev",
-    "build": "bun run guide && bun run --filter @chat/web build",
+    "build": "bun run guide && bun run --filter @chat/web build && bun run --filter @chat/api build",
     "check": "bun run --filter '*' typecheck",
     "test": "bun test",
     "guide": "bun scripts/build-guide.ts",

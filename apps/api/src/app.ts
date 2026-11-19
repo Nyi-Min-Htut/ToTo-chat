@@ -4,7 +4,7 @@ import { ZodError } from "zod";
 import { logError } from "./log";
 import { databaseUnavailable } from "./errors";
 import { Elysia } from "elysia";
-import { authenticate, HttpError, requireOrigin, isAllowedOrigin } from "./auth";
+import { authenticate, HttpError, requireOrigin, requireSocketOrigin, isAllowedOrigin } from "./auth";
 import { config } from "./config";
 import { db } from "./database";
 import { createRoutes } from "./routes";
@@ -39,7 +39,7 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
       };
     },
     async beforeHandle({ request }: { request: Request }) {
-      requireOrigin(request);
+      requireSocketOrigin(request);
       await authenticate(request);
     },
     async open(ws: ElysiaWS<{ request: Request }>) {

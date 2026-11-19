@@ -1,7 +1,7 @@
 import { logError } from "./log";
 import { Binary, ObjectId } from 'mongodb';
 import { createHash, hkdfSync } from 'node:crypto';
-import { db, users, messages, mongo } from './database';
+import { db, users, messages, mongo, messageCutoff } from './database';
 import { config } from './config';
 import { HttpError } from './auth';
 import { requireMember, contactRepository } from './repositories';
@@ -109,6 +109,7 @@ export async function finishUpload(id: ObjectId, ownerId: ObjectId) {
   await canSend(item.conversationId, ownerId);
   const existing = await messages.findOne({ senderId: ownerId, clientMessageId: item.clientMessageId });
   if (existing) {
+    if (existing.createdAt <= messageCutoff()) throw new HttpError(410, 'Attachment expired');
     if (!existing.conversationId.equals(item.conversationId) || existing.attachments[0]?.key !== `media:${id}`) throw new HttpError(409, 'Message identifier already used');
     if (existing.deletedAt) throw new HttpError(410, 'Attachment was deleted');
     await uploads.updateOne({ _id: id }, { $set: { status: 'sent' }, $unset: { expiresAt: '' } });
@@ -135,7 +136,7 @@ export async function cancelUpload(id: ObjectId, ownerId: ObjectId) {
   return { ok: true };
 }
 export async function downloadFile(messageId: ObjectId, userId: ObjectId, request: Request) {
-  const message = await messages.findOne({ _id: messageId, deletedAt: null });
+  const message = await messages.findOne({ _id: messageId, deletedAt: null, createdAt: { $gt: messageCutoff() } });
   if (!message) throw new HttpError(404, 'Attachment not found');
   await requireMember(message.conversationId, userId);
   const attachment = message.attachments[0];

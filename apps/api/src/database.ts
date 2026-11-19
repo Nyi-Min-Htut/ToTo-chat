@@ -1,5 +1,5 @@
 import { MongoClient, ObjectId } from "mongodb";
-import type { Sticker } from "@chat/contracts";
+import { MESSAGE_RETENTION_MS, type Sticker } from "@chat/contracts";
 import { config } from "./config";
 export const mongo = new MongoClient(config.MONGODB_URI, {
   ...(config.NODE_ENV === "production" ? {
@@ -90,6 +90,7 @@ export const sessions = db.collection<Session>("sessions");
 export const conversations = db.collection<Thread>("conversations");
 export const messages = db.collection<StoredMessage>("messages");
 export const contacts = db.collection<Contact>("contacts");
+export const messageCutoff = () => new Date(Date.now() - MESSAGE_RETENTION_MS);
 export async function connect() {
   await mongo.connect();
   await Promise.all([
@@ -104,6 +105,8 @@ export async function connect() {
       { unique: true, partialFilterExpression: { type: "direct" } },
     ),
     messages.createIndex({ conversationId: 1, createdAt: -1, _id: -1 }),
+    messages.createIndex({ createdAt: 1 }),
+    conversations.createIndex({ "lastMessage.createdAt": 1 }, { sparse: true }),
     messages.createIndex({ senderId: 1 }),
     messages.createIndex({ senderId: 1, clientMessageId: 1 }, { unique: true }),
     contacts.createIndex({ ownerId: 1, contactUserId: 1 }, { unique: true }),

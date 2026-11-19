@@ -3,11 +3,12 @@ import { legoAvatars } from "@chat/contracts/avatars";
 import {
   contacts,
   conversations,
+  messageCutoff,
   users,
   type Account,
   type Thread,
 } from "./database";
-import { HttpError, publicUser } from "./auth";
+import { HttpError, peerProfile, publicUser } from "./auth";
 export function objectId(value: string) {
   if (!/^[a-f\d]{24}$/i.test(value))
     throw new HttpError(400, "Invalid identifier");
@@ -62,7 +63,7 @@ export const userRepository = {
         })
         .limit(20)
         .toArray()
-    ).map(publicUser);
+    ).map(peerProfile);
   },
   async update(
     id: ObjectId,
@@ -160,7 +161,7 @@ export async function serializeThread(t: Thread, me: ObjectId, peers?: ReadonlyM
       lastReadAt: p.lastReadAt?.toISOString() ?? null,
     })),
     createdBy: t.createdBy.toHexString(),
-    lastMessage: t.lastMessage
+    lastMessage: t.lastMessage && t.lastMessage.createdAt > messageCutoff()
       ? {
           ...t.lastMessage,
           messageId: t.lastMessage.messageId.toHexString(),
@@ -171,7 +172,7 @@ export async function serializeThread(t: Thread, me: ObjectId, peers?: ReadonlyM
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     peer: peer
-      ? publicUser(peer)
+      ? peerProfile(peer)
       : { id: me.toHexString(), username: t.name ?? "Group" },
   };
 }

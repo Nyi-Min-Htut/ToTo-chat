@@ -42,9 +42,9 @@ Bun loads `apps/api/.env` when running from that package. Startup validates conf
 
 ### One service for lower RAM usage
 
-The API can serve the built website and browser WebSockets directly with `SERVE_WEB=true`. This runs one Bun process and removes the HTTP and WebSocket proxy hop. For an existing Railway deployment, configure the service that already owns your web domain:
+The API can serve the built website and browser WebSockets directly with `SERVE_WEB=true`. This runs one Bun process and removes the HTTP and WebSocket proxy hop. The Docker build bundles the API ahead of time and starts it with Bun's `--smol` mode. For an existing Railway deployment, configure the service that already owns your web domain:
 
-1. Keep Root Directory `/` and leave Custom Build Command blank so Railway uses the root Dockerfile. Clear the Start Command override to use the Dockerfile command, or set it to `bun --smol apps/api/src/index.ts`.
+1. Keep Root Directory `/` and leave Custom Build Command blank so Railway uses the root Dockerfile. Clear the Start Command override to use the Dockerfile command, or set it to `bun --smol apps/api/dist/index.js`. For a local production-style build, run `bun run build` to create the API bundle and web assets.
 2. Add the API service's database, JWT, and file encryption variables to this service. Keep the same database name, JWT secrets, and file encryption key so existing sessions and encrypted uploads carry over. Set `NODE_ENV=production`, `SERVE_WEB=true`, and `FRONTEND_URL` to the existing public HTTPS origin.
 3. Set `HOST=0.0.0.0` and `PORT` to the domain's existing target port (for example, `8080`). Set Healthcheck Path to `/health/ready` and replicas to one. Remove `API_PROXY_TARGET` from this service.
 4. Confirm Atlas allows the web service's outbound IPs. Deploy the service. Check `/health/ready` and `/api/v1/health` on the web domain, then sign in at `/app` and send a message. Stop the separate API service after verifying the combined deployment so Railway runs only one process.
@@ -101,7 +101,7 @@ Collections:
 
 Indexes include unique users.email/username; conversation participant membership and unique direct participantKey; messages `(conversationId, createdAt, _id)`, senderId, and unique `(senderId, clientMessageId)`; unique contact owner/target; session userId and expiresAt TTL. Expiry is also checked at request time because TTL deletion is asynchronous.
 
-Message sends use an Atlas transaction: check membership, persist the message, increment sequence, and update the preview before committing and broadcasting. Reusing a sender/clientMessageId with the same original payload returns the saved message; conflicting payloads return 409. Edits are owner-only, with an explicit admin exception for current participants. Deletion preserves a tombstone with empty content and attachments. Data persists until explicitly changed/deleted; there is no message TTL.
+Message sends use an Atlas transaction: check membership, persist the message, increment sequence, and update the preview before committing and broadcasting. Reusing a sender/clientMessageId with the same original payload returns the saved message; conflicting payloads return 409. Edits are owner-only, with an explicit admin exception for current participants. Deletion preserves a tombstone with empty content and attachments. Messages expire 72 hours after they were sent, including existing messages and messages in My devices. Expired messages and their previews are excluded from API responses immediately. A cleanup pass starts with the API and runs every minute to permanently remove expired messages, their previews, and their stored attachments. Files downloaded to a device stay on that device.
 
 History sorts by `(createdAt, _id)` descending and returns a bounded page in ascending display order. `nextCursor` is an opaque string for the oldest item; request it to load older messages. Default limit is 50, maximum 100. Conversation and contact listings are capped at 100; user search returns at most 20 prefix matches.
 
@@ -165,6 +165,8 @@ Use `Authorization: Bearer ACCESS_TOKEN` for API clients or credentialed cookies
 The frontend uses HttpOnly SameSite=Lax cookies, automatically refreshes once on 401, and retries requests. Production cookies have Secure and __Host- prefixes, requiring HTTPS. Do not store tokens in localStorage or put JWTs in WebSocket URLs. Browser WebSocket uses the existing access cookie; non-browser clients can send an Authorization header during upgrade. Use an exact FRONTEND_URL and credentialed fetch; a same-origin reverse proxy is recommended. Refresh responses also return tokens for non-browser clients; do not log those responses. Concurrent refresh callers must share a single in-flight request because refresh tokens rotate.
 
 CORS is restricted to FRONTEND_URL. Browser requests with other origins are rejected; CLI requests may omit Origin. In-memory rate limiting uses the actual connection IP (not untrusted forwarded headers), plus an authenticated per-user WebSocket limit. Configure proxy trust deliberately before production. Render user text through escaped bindings/textContent, as the Vue frontend does; stored text is plain text, not HTML.
+
+Cookie-authenticated WebSocket upgrades require the configured browser origin. The static servers use a Content Security Policy that allows same-origin scripts and denies framing, and production responses include HSTS. User search and conversation peers expose profile information without email addresses or account roles. Login and registration share a process-wide limit of two concurrent password operations to cap Argon2 memory use. CI audits locked JavaScript dependencies with Bun.
 
 ## WebSocket protocol
 

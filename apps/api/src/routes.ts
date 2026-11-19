@@ -24,16 +24,26 @@ import { presence } from "./realtime";
 import * as s from "./schemas";
 import { beginUpload, putChunk, finishUpload, cancelUpload, downloadFile } from "./files";
 import { sendVoice, getVoice } from "./voice";
-const dummyHash = await Bun.password.hash(
-  "constant dummy password for timing protection",
-  { algorithm: "argon2id", memoryCost: 65536, timeCost: 3 },
-);
+// Match registration's Argon2id settings so unknown accounts still pay the same verification cost.
+const dummyHash = "$argon2id$v=19$m=65536,t=3,p=1$YBNZE/PUJD9smgJDoiTDTe0FC+g7GccJnfLZCEXG1FE$4e06IrUBA4MmUxP807ucB7ngtuvWw7k5SWlzdejjhao";
+let activePasswordOperations = 0;
+async function withPasswordBudget<T>(operation: () => Promise<T>): Promise<T> {
+  if (activePasswordOperations >= 2)
+    throw new HttpError(429, "Too many sign-in or registration requests. Try again shortly.");
+  activePasswordOperations++;
+  try {
+    return await operation();
+  } finally {
+    activePasswordOperations--;
+  }
+}
 export function createRoutes(prefix = "/api/v1") {
   return new Elysia({ prefix, normalize: false })
     .post(
       "/auth/register",
       async ({ body, set }) => {
-        const user = await userRepository.register(registerSchema.parse(body));
+        const input = registerSchema.parse(body);
+        const user = await withPasswordBudget(() => userRepository.register(input));
         const tokens = await createSession(user._id);
         set.headers["set-cookie"] = cookies(tokens);
         set.status = 201;
@@ -46,10 +56,10 @@ export function createRoutes(prefix = "/api/v1") {
       async ({ body, set }) => {
         const input = loginSchema.parse(body);
         const user = await userRepository.byIdentity(input.identifier);
-        const valid = await Bun.password.verify(
+        const valid = await withPasswordBudget(() => Bun.password.verify(
           input.password,
           user?.passwordHash ?? dummyHash,
-        );
+        ));
         if (!user || !valid)
           throw new HttpError(401, "Invalid username, email, or password");
         const tokens = await createSession(user._id);

@@ -1,5 +1,5 @@
 import { Binary, ObjectId } from 'mongodb';
-import { db, messages } from './database';
+import { db, messages, messageCutoff } from './database';
 import { HttpError } from './auth';
 import { requireMember, contactRepository } from './repositories';
 import { sendMessage } from './messaging';
@@ -31,6 +31,7 @@ export async function sendVoice(request: Request, conversationId: ObjectId, send
   if (!validVoice(data, mime)) throw new HttpError(400, 'Unsupported or invalid audio recording');
   const existing = await messages.findOne({ senderId, clientMessageId });
   if (existing) {
+    if (existing.createdAt <= messageCutoff()) throw new HttpError(410, 'Voice message expired');
     const key = existing.attachments[0]?.key;
     const clip = key?.startsWith('voice:') ? await clips.findOne({ _id: new ObjectId(key.slice(6)) }) : null;
     if (!existing.conversationId.equals(conversationId) || !clip || clip.mime !== mime || !Buffer.from(clip.data.buffer).equals(data))
@@ -51,7 +52,7 @@ export async function sendVoice(request: Request, conversationId: ObjectId, send
   }
 }
 export async function getVoice(messageId: ObjectId, userId: ObjectId) {
-  const message = await messages.findOne({ _id: messageId, deletedAt: null });
+  const message = await messages.findOne({ _id: messageId, deletedAt: null, createdAt: { $gt: messageCutoff() } });
   if (!message) throw new HttpError(404, 'Voice message not found');
   await requireMember(message.conversationId, userId);
   const key = message.attachments[0]?.key;

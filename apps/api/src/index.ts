@@ -6,16 +6,29 @@ try {
   database = await import("./database");
   const { connect, mongo } = database;
   const { createApp } = await import("./app");
+  const { purgeExpiredMessages } = await import("./messaging");
   const serveStatic = config.SERVE_WEB === "true"
-    ? await (await import("../../web/static")).createStaticHandler()
+    ? await (await import("../../web/static")).createStaticHandler(
+        new URL("../../web/dist", import.meta.url),
+      )
     : undefined;
   await connect();
   const app = createApp(serveStatic).listen({ hostname: config.HOST, port: config.PORT });
   console.log(`${serveStatic ? "Chat web and API" : "Chat API"} listening on port ${config.PORT}`);
   let stopping = false;
+  let purge: Promise<void> | undefined;
+  function runRetention() {
+    if (stopping || purge) return;
+    purge = purgeExpiredMessages()
+      .catch((error) => logError("api.messaging", "retention.purge", error))
+      .finally(() => { purge = undefined; });
+  }
+  runRetention();
+  const retentionTimer = setInterval(runRetention, 60_000);
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
+    clearInterval(retentionTimer);
     try {
       await app.stop(true);
     } catch (error) {
@@ -23,6 +36,7 @@ try {
       logError("api", "shutdown.server", error);
     } finally {
       try {
+        await purge;
         await mongo.close();
       } catch (error) {
         process.exitCode = 1;

@@ -1,6 +1,7 @@
 // Browser interaction smoke test with API fixtures; this does not exercise MongoDB.
 // Start Vite on :3000 and a separate Chrome with --remote-debugging-port=9223.
 const endpoint = process.env.CHROME_DEBUG_URL ?? 'http://127.0.0.1:9223';
+const webOrigin = process.env.UI_TEST_ORIGIN ?? 'http://localhost:3000';
 const target = await (await fetch(`${endpoint}/json/new?about:blank`, { method: 'PUT' })).json() as { webSocketDebuggerUrl: string; id: string };
 const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise<void>((resolve, reject) => { socket.onopen = () => resolve(); socket.onerror = reject; });
@@ -16,6 +17,11 @@ const peer = { id: '222222222222222222222222', username: 'jamie', avatarUrl: '/a
 const threadId = '333333333333333333333333';
 const now = new Date().toISOString();
 const messages: any[] = [];
+const expiredMessage = {
+  id: 'aaaaaaaaaaaaaaaaaaaaaaaa', conversationId: threadId, senderId: peer.id,
+  text: 'Expired history fixture', sequence: 1, clientMessageId: crypto.randomUUID(),
+  createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
+};
 let forceExpiredSession = false;
 let refreshCalls = 0;
 let vaultCreated = false;
@@ -94,7 +100,7 @@ socket.onmessage = async event => {
         const input = JSON.parse(request.postData);
         const saved = { ...input, id: String(messages.length + 6).padStart(24, '6'), conversationId: threadId, senderId: user.id, sequence: messages.length + 1, createdAt: now };
         messages.push(saved); body = saved;
-      } else body = { items: messages, nextCursor: null, hasMore: false };
+      } else body = { items: [expiredMessage, ...messages], nextCursor: null, hasMore: false };
     }
     await cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
   }
@@ -111,11 +117,13 @@ async function waitFor(expression: string) {
 function assert(value: unknown, label: string) { if (!value) throw new Error(label); console.log(`PASS ${label}`); }
 try {
   await cdp('Page.enable'); await cdp('Runtime.enable');
-  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*://localhost:3000/api/*' }] });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.WebSocket = class { static OPEN = 1; static CONNECTING = 0; static CLOSED = 3; readyState = 1; constructor(url) { if (url.includes('/api/ws')) { window.__gatherSocket = this; window.__socketCount = (window.__socketCount || 0) + 1; } setTimeout(() => this.onmessage?.({ data: JSON.stringify({type:'ready',onlineUserIds:['${peer.id}']}) }), 100); } send() {} close() { this.readyState = 3; } };` });
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: `${webOrigin}/api/*` }] });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `const createObjectURL = URL.createObjectURL.bind(URL); window.__recordedBlobs = new Map(); URL.createObjectURL = blob => { const url = createObjectURL(blob); if (blob.type.startsWith('audio/')) window.__recordedBlobs.set(url, blob); return url; }; window.WebSocket = class { static OPEN = 1; static CONNECTING = 0; static CLOSED = 3; readyState = 1; constructor(url) { if (url.includes('/api/ws')) { window.__gatherSocket = this; window.__socketCount = (window.__socketCount || 0) + 1; } setTimeout(() => this.onmessage?.({ data: JSON.stringify({type:'ready',onlineUserIds:['${peer.id}']}) }), 100); } send() {} close() { this.readyState = 3; } };` });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
-  await cdp('Page.navigate', { url: `http://localhost:3000/app?chat=${threadId}` });
+  await cdp('Page.navigate', { url: `${webOrigin}/app?chat=${threadId}` });
   await waitFor(`!!document.querySelector('textarea')`);
+  await evaluate(`document.fonts.load('400 16px "Google Sans Flex"')`);
+  assert(await evaluate(`getComputedStyle(document.querySelector('textarea')).fontFamily.includes('Google Sans Flex') && [...document.fonts].some(font => font.family.includes('Google Sans Flex') && font.status === 'loaded')`), 'chat loads and uses the self-hosted Google Sans Flex font');
   assert(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), 'mobile chat fits 375px');
   await waitFor(`window.__gatherSocket && !document.querySelector('.connection-banner')`);
   forceExpiredSession = true;
@@ -136,6 +144,7 @@ try {
   await evaluate(`document.querySelector('[aria-label="Choose emoji"]').click()`);
   await evaluate(`document.querySelector('.composer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))`);
   await waitFor(`document.querySelector('.message-bubble')?.textContent.includes('hehe')`);
+  assert(await evaluate(`!document.querySelector('.message-list').textContent.includes('Expired history fixture')`), 'chat hides cached messages older than three days');
   assert(messages.length === 1, 'emoji message sends once through fixture transport');
   await evaluate(`document.querySelector('textarea').value = 'hehe'; document.querySelector('textarea').dispatchEvent(new Event('input', { bubbles: true }))`);
   await waitFor(`!!document.querySelector('[aria-label="Send Hehe! sticker"]')`);
@@ -168,7 +177,7 @@ try {
   await evaluate(`document.querySelector('[aria-label="Stop recording and preview"]').click()`);
   await waitFor(`!!document.querySelector('audio[aria-label="Preview your voice message"]')`);
   await waitFor(`document.querySelector('audio[aria-label="Preview your voice message"]').readyState >= 1`);
-  recordedBase64 = await evaluate(`(async () => { const bytes = new Uint8Array(await (await fetch(document.querySelector('audio[aria-label="Preview your voice message"]').src)).arrayBuffer()); return btoa(String.fromCharCode(...bytes)); })()`);
+  recordedBase64 = await evaluate(`(async () => { const bytes = new Uint8Array(await window.__recordedBlobs.get(document.querySelector('audio[aria-label="Preview your voice message"]').src).arrayBuffer()); return btoa(String.fromCharCode(...bytes)); })()`);
   assert(true, 'microphone capture stops and creates a playable preview');
   await evaluate(`document.querySelector('[aria-label="Send voice message"]').click()`);
   await waitFor(`document.body.textContent.includes('Temporary test failure')`);
@@ -223,7 +232,7 @@ try {
   await evaluate(`document.querySelector('[aria-label="Enable 3D motion"]').click()`);
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   assert(await evaluate(`getComputedStyle(document.querySelector('.thread')).transitionDuration === '0s'`), 'reduced motion disables transitions');
-  await cdp('Page.navigate', { url: 'http://localhost:3000/' });
+  await cdp('Page.navigate', { url: webOrigin });
   await waitFor(`!!document.querySelector('.hero')`);
   assert(await evaluate(`document.querySelector('.appearance-picker select').value === 'Dark:violet'`), 'landing dropdown restores the saved theme');
   for (const width of [320, 375, 768, 1440]) {
@@ -234,6 +243,9 @@ try {
   await evaluate(`document.querySelector('.motion-stage').scrollIntoView({ block: 'center', behavior: 'instant' })`);
   const sceneCapture = await cdp('Page.captureScreenshot', { format: 'png' });
   await Bun.write('/tmp/gather-sticker-scene.png', Buffer.from(sceneCapture.data, 'base64'));
+  await cdp('Page.navigate', { url: `${webOrigin}/guide.html` });
+  await waitFor(`document.querySelector('pre .copy') && !!document.querySelector('#theme')?.onclick`);
+  assert(true, 'guide loads and runs its external script');
   assert(failures.length === 0, 'no uncaught browser exceptions');
 } finally {
   await fetch(`${endpoint}/json/close/${target.id}`);

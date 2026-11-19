@@ -38,6 +38,7 @@ import {
   conversationListResponseSchema,
   messageResponseSchema,
   historyResponseSchema,
+  MESSAGE_RETENTION_MS,
   type User,
   type Conversation,
   type Message,
@@ -234,6 +235,19 @@ const older = ref<ChatMessage[]>([]);
 const olderCursor = ref<string | null>();
 const loadingOlder = ref(false);
 const pending = ref<ChatMessage[]>([]);
+const retentionCutoff = ref(Date.now() - MESSAGE_RETENTION_MS);
+function isRetained(message: { createdAt: string }) {
+  return Date.parse(message.createdAt) > retentionCutoff.value;
+}
+function updateRetentionCutoff() {
+  retentionCutoff.value = Date.now() - MESSAGE_RETENTION_MS;
+  if ((editing.value && !isRetained(editing.value)) || (replying.value && !isRetained(replying.value))) cancelContext();
+  if (deleteTarget.value && !isRetained(deleteTarget.value)) {
+    deleteTarget.value = undefined;
+    deleteDialog.value?.close();
+  }
+}
+const retentionTimer = window.setInterval(updateRetentionCutoff, 1000);
 const displayed = computed(() => {
   const saved = [...older.value, ...(history.data.value?.items ?? [])];
   const savedIds = new Set(saved.map((m) => m.clientMessageId));
@@ -248,7 +262,7 @@ const displayed = computed(() => {
         ),
       ].map((m) => [m.clientMessageId, m]),
     ).values(),
-  ].sort((a, b) => a.sequence - b.sequence);
+  ].filter(isRetained).sort((a, b) => a.sequence - b.sequence);
 });
 const groups = computed(() => {
   const result: { date: string; messages: ChatMessage[] }[] = [];
@@ -873,6 +887,7 @@ watch(
   },
 );
 function resumeConnection() {
+  updateRetentionCutoff();
   if (!document.hidden) clearBackgroundNotifications();
   if (stopped || document.hidden || !navigator.onLine || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
   clearTimeout(reconnect);
@@ -883,6 +898,7 @@ window.addEventListener("online", resumeConnection);
 window.addEventListener("offline", offlineConnection);
 document.addEventListener("visibilitychange", resumeConnection);
 onUnmounted(() => {
+  window.clearInterval(retentionTimer);
   disconnect();
   window.removeEventListener("online", resumeConnection);
   window.removeEventListener("offline", offlineConnection);
@@ -1024,7 +1040,7 @@ onUnmounted(() => {
   </main>
   <main v-else class="workspace">
     <div class="message-notification" aria-live="polite">
-      <div v-if="notification" class="message-notification-card">
+    <div v-if="notification && isRetained(notification)" class="message-notification-card">
         <RouterLink
           class="message-notification-link"
           :to="{ path: '/app', query: { chat: notification.conversationId } }"
@@ -1131,7 +1147,7 @@ onUnmounted(() => {
             </ProfileAvatar><span class="thread-info"
               ><strong>{{ title(thread) }}</strong
               ><span>{{
-                thread.lastMessage
+                thread.lastMessage && isRetained({ createdAt: thread.lastMessage.createdAt ?? thread.updatedAt })
                   ? (thread.lastMessage.senderId === me.data.value?.id
                       ? "You: "
                       : "") + (thread.lastMessage.content || "Message deleted")
@@ -1216,9 +1232,6 @@ onUnmounted(() => {
               ><template v-else>A little hello goes a long way</template></span
             >
           </div>
-          <span class="header-note"
-            ><MessageCircle :size="14" /> Room for a real conversation</span
-          >
         </header>
         <div
           v-if="preferences.connection !== 'Connected'"
@@ -1238,6 +1251,7 @@ onUnmounted(() => {
             aria-label="Message history"
             @scroll="onScroll"
           >
+            <p class="retention-note">Messages and attachments disappear after 3 days.</p>
             <button
               v-if="hasOlder"
               class="load-older"

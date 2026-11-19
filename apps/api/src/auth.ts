@@ -30,6 +30,7 @@ export async function verify(token: string, kind: "access" | "refresh") {
       algorithms: ["HS256"],
       issuer: "chat-api",
       audience: kind,
+      requiredClaims: ["exp", "iat", "jti", "sub"],
     });
     if (
       typeof payload.sub !== "string" ||
@@ -145,9 +146,21 @@ const origins = allowedOrigins(config.FRONTEND_URL, config.NODE_ENV === "develop
 export const isAllowedOrigin = (origin: string) => origins.has(origin);
 export function requireOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (origin && !isAllowedOrigin(origin))
+  if (origin ? !isAllowedOrigin(origin) : request.headers.get("sec-fetch-site") === "cross-site")
     throw new HttpError(403, "Invalid origin");
 }
+export function requireSocketOrigin(request: Request) {
+  requireOrigin(request);
+  if (cookie(request, cookieName) && !request.headers.get("origin"))
+    throw new HttpError(403, "WebSocket origin required");
+}
+export const peerProfile = (u: Account) => ({
+  id: u._id.toHexString(),
+  username: u.username,
+  displayName: u.displayName,
+  avatarUrl: u.avatarUrl,
+  bio: u.bio,
+});
 export const publicUser = (u: Account) => ({
   id: u._id.toHexString(),
   username: u.username,

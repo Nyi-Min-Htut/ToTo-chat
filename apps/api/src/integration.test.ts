@@ -8,6 +8,8 @@ import {
   conversationListResponseSchema,
   messageResponseSchema,
   historyResponseSchema,
+  uploadResponseSchema,
+  MESSAGE_RETENTION_MS,
 } from "@chat/contracts";
 // Opt-in only. Never connect to or delete a development database in this suite.
 const enabled =
@@ -70,7 +72,9 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
                 ? method === "GET"
                   ? historyResponseSchema
                   : messageResponseSchema
-                : /^\/messages\//.test(pathname)
+                : /^\/conversations\/[^/]+\/uploads$/.test(pathname)
+                  ? uploadResponseSchema
+                : /^\/messages\//.test(pathname) || /^\/uploads\/[^/]+\/complete$/.test(pathname)
                   ? messageResponseSchema
                   : /^\/conversations\//.test(pathname) &&
                       !pathname.endsWith("/read")
@@ -210,6 +214,10 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     });
     expect(rejected.status).toBe(403);
     expect((await rejected.json()).code).toBe(403);
+    const crossSite = await fetch(base + "/api/v1/auth/me", {
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(crossSite.status).toBe(403);
     const preflight = await fetch(base + "/api/v1/users/me", {
       method: "OPTIONS",
       headers: { origin: "http://localhost:3000" },
@@ -313,13 +321,13 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
       ).data.deletedAt,
     ).toBeTruthy();
   });
-  function socket(token?: string) {
+  function socket(token?: string, headers: Record<string, string> = {}) {
     const ws = new (
       WebSocket as unknown as {
         new (url: string, options: Bun.WebSocketOptions): WebSocket;
       }
     )(base.replace("http", "ws") + "/ws", {
-      headers: token ? { authorization: `Bearer ${token}` } : {},
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
     });
     sockets.push(ws);
     return ws;
@@ -354,6 +362,18 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
         resolve();
       };
     });
+  });
+  test("cookie-authenticated WebSockets require a trusted browser origin", async () => {
+    const cookie = `access=${alice.accessToken}`;
+    const denied = socket(undefined, { cookie });
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(Error("Origin check timed out")), 3000);
+      denied.onopen = () => { clearTimeout(timeout); reject(Error("Originless cookie accepted")); };
+      denied.onerror = () => { clearTimeout(timeout); resolve(); };
+    });
+    const allowed = socket(undefined, { cookie, origin: "http://localhost:3000" });
+    await event(allowed, "ready");
+    allowed.close();
   });
   test("two users exchange messages across multiple sockets", async () => {
     const a = socket(alice.accessToken),
@@ -407,10 +427,13 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
         )
       ).data.displayName,
     ).toBe("Alice Updated");
-    expect(
-      (await api("/users/search?q=bo", "GET", undefined, alice.accessToken))
-        .data[0].id,
-    ).toBe(bob.id);
+    const found = await api("/users/search?q=bo", "GET", undefined, alice.accessToken);
+    expect(found.data[0].id).toBe(bob.id);
+    expect(found.data[0].email).toBeUndefined();
+    expect(found.data[0].role).toBeUndefined();
+    const direct = await api(`/conversations/${thread}`, "GET", undefined, alice.accessToken);
+    expect(direct.data.peer.email).toBeUndefined();
+    expect(direct.data.peer.role).toBeUndefined();
     const group = await api(
       "/conversations/group",
       "POST",
@@ -782,6 +805,56 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     await api(`/messages/${completed.data.id}`, 'DELETE', undefined, alice.accessToken);
     expect((await download(bob.accessToken)).status).toBe(404);
     expect(await db.collection('file_chunks').countDocuments({ uploadId: new (await import('mongodb')).ObjectId(id) })).toBe(0);
+  });
+  test("retention hides and purges old messages, previews and attachments in My devices", async () => {
+    const { ObjectId } = await import("mongodb");
+    const { conversations } = await import("./database");
+    const { purgeExpiredMessages } = await import("./messaging");
+    const vault = await api("/conversations/vault", "POST", undefined, outsider.accessToken);
+    const path = `/conversations/${vault.data.id}`;
+    const recent = await api(`${path}/messages`, "POST", {
+      content: "Keep this message", clientMessageId: crypto.randomUUID(),
+    }, outsider.accessToken);
+    expect(recent.status).toBe(201);
+    const recentId = new ObjectId(recent.data.id);
+    const message = await messages.findOne({ _id: recentId });
+    const expiredId = new ObjectId();
+    const clipId = new ObjectId();
+    const uploadId = new ObjectId();
+    const createdAt = new Date(Date.now() - MESSAGE_RETENTION_MS - 1000);
+    const content = "Expired recording";
+    const clips = db.collection("voice_clips");
+    const uploads = db.collection("file_uploads");
+    const chunks = db.collection("file_chunks");
+    await clips.insertOne({ _id: clipId });
+    await uploads.insertOne({ _id: uploadId, ownerId: message!.senderId, clientMessageId: crypto.randomUUID(), reserved: 65536 });
+    await chunks.insertOne({ uploadId, index: 0 });
+    const ownerBeforeUpload = await users.findOneAndUpdate({ _id: message!.senderId }, { $inc: { fileBytes: 65536 } });
+    await messages.insertOne({
+      ...message!, _id: expiredId, createdAt, content, type: "file",
+      clientMessageId: crypto.randomUUID(),
+      attachments: [
+        { key: `voice:${clipId}`, name: content, mimeType: "audio/webm", size: 1 },
+        { key: `media:${uploadId}`, name: "old-file", mimeType: "application/octet-stream", size: 1 },
+      ],
+    });
+    const conversationId = new ObjectId(vault.data.id);
+    const preview = { messageId: expiredId, createdAt, content, senderId: message!.senderId };
+    await conversations.updateOne({ _id: conversationId }, { $set: { lastMessage: preview } });
+
+    const history = await api(`${path}/messages`, "GET", undefined, outsider.accessToken);
+    expect(history.data.items.map(({ id }: { id: string }) => id)).toEqual([recent.data.id]);
+    expect((await api(path, "GET", undefined, outsider.accessToken)).data.lastMessage).toBeNull();
+    expect((await api(`/messages/${expiredId}/voice`, "GET", undefined, outsider.accessToken)).status).toBe(404);
+
+    await purgeExpiredMessages();
+    expect(await messages.findOne({ _id: expiredId })).toBeNull();
+    expect(await clips.findOne({ _id: clipId })).toBeNull();
+    expect(await uploads.findOne({ _id: uploadId })).toBeNull();
+    expect(await chunks.countDocuments({ uploadId })).toBe(0);
+    expect((await users.findOne({ _id: message!.senderId }))?.fileBytes).toBe(ownerBeforeUpload?.fileBytes ?? 0);
+    expect(await messages.findOne({ _id: recentId })).not.toBeNull();
+    expect((await conversations.findOne({ _id: conversationId }))?.lastMessage).toBeUndefined();
   });
   test("logout revokes only that session, invalid refresh stays JSON", async () => {
     const login = await api("/auth/login", "POST", {
