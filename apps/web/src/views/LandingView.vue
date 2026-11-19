@@ -13,6 +13,8 @@ import {
   BookOpen,
 } from "lucide-vue-next";
 import MotionScene from "../components/MotionScene.vue";
+import { profileAvatars } from "@chat/contracts/avatars";
+import ProfileAvatar from "../components/ProfileAvatar.vue";
 import ThemePicker from "../components/ThemePicker.vue";
 const demoSent = ref(false);
 const faqs = [
@@ -76,10 +78,8 @@ const faqs = [
             /></a>
           </div>
           <div class="hero-note">
-            <span class="mini-avatar peach">A</span
-            ><span class="mini-avatar sage">B</span
-            ><span class="mini-avatar lilac">Y</span
-            ><span>Small hellos. Real conversations.</span>
+            <ProfileAvatar v-for="avatar in profileAvatars.slice(0, 3)" :key="avatar.url" class="mini-avatar" :name="avatar.name" :url="avatar.url" />
+            <span>Small hellos. Real conversations.</span>
           </div>
         </div>
         <div class="hero-art">
@@ -90,7 +90,7 @@ const faqs = [
           <div class="demo-window">
             <div class="demo-top">
               <div class="demo-person">
-                <span class="avatar peach">J</span>
+                <ProfileAvatar name="Jamie" :url="profileAvatars[0].url" />
                 <div>
                   <strong>Jamie</strong
                   ><span><i class="status-dot"></i> Here with you</span>

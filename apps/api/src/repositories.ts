@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb";
+import { legoAvatars } from "@chat/contracts/avatars";
 import {
   contacts,
   conversations,
@@ -30,7 +31,7 @@ export const userRepository = {
         timeCost: 3,
       }),
       displayName: input.displayName?.trim() || input.username,
-      avatarUrl: null,
+      avatarUrl: legoAvatars[Math.floor(Math.random() * legoAvatars.length)]!.url,
       bio: null,
       role: "user",
       isActive: true,

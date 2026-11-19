@@ -94,10 +94,15 @@ describe("TypeBox request boundaries", () => {
       {},
       { role: "admin" },
       { avatarUrl: "javascript:alert(1)" },
+      { avatarUrl: "/avatars/unlisted.jpg" },
       { displayName: "  " },
       { bio: "a".repeat(501) },
     ])
       expect((await post("/profile", input)).status).toBe(400);
+  });
+  test("accepts built-in profile pictures and clearing the selection", async () => {
+    for (const avatarUrl of ["/avatars/fox.jpg", "/avatars/cat.jpg", "/avatars/bear.jpg", "/avatars/frog.jpg", null])
+      expect((await post("/profile", { avatarUrl })).status).toBe(200);
   });
   test("rejects malformed message types, IDs, attachments, and unknown properties", async () => {
     const valid = { content: "Hello", clientMessageId: crypto.randomUUID() };

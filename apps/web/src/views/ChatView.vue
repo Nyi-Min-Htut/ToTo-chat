@@ -44,6 +44,7 @@ import {
   type Sticker,
   getSticker,
   reactionEmoji,
+  profileAvatars,
 } from "@chat/contracts";
 import { api, ApiError } from "../api";
 import { usePreferences } from "../state";
@@ -51,6 +52,7 @@ import AttachmentUploader from "../components/AttachmentUploader.vue";
 import MessageAttachment from "../components/MessageAttachment.vue";
 import StickerTray from "../components/StickerTray.vue";
 import MessageSticker from "../components/MessageSticker.vue";
+import ProfileAvatar from "../components/ProfileAvatar.vue";
 import ThemePicker from "../components/ThemePicker.vue";
 import VoiceRecorder from "../components/VoiceRecorder.vue";
 import VoicePlayer from "../components/VoicePlayer.vue";
@@ -142,6 +144,33 @@ const me = useQuery({
   queryFn: () => api<User>("/auth/me", {}, userResponseSchema),
   retry: false,
 });
+const avatarDialog = ref<HTMLDialogElement>();
+const avatarSaving = ref(false);
+const avatarError = ref("");
+
+function openAvatarPicker() {
+  avatarError.value = "";
+  avatarDialog.value?.showModal();
+}
+
+async function saveAvatar(avatarUrl: string | null) {
+  if (avatarSaving.value) return;
+  avatarSaving.value = true;
+  avatarError.value = "";
+  try {
+    const user = await api("/users/me", {
+      method: "PATCH",
+      body: JSON.stringify({ avatarUrl }),
+    }, userResponseSchema);
+    client.setQueryData(["me"], user);
+    avatarDialog.value?.close();
+  } catch (cause) {
+    avatarError.value = cause instanceof Error ? cause.message : "Could not save your profile picture.";
+  } finally {
+    avatarSaving.value = false;
+  }
+}
+
 const signedIn = computed(() => !!me.data.value);
 const threads = useQuery({
   queryKey: ["conversations"],
@@ -894,17 +923,8 @@ onUnmounted(() => {
       </section>
       <section class="auth-card">
         <div class="auth-card-top">
-          <span class="eyebrow">{{
-            register ? "A FRESH START" : "RIGHT WHERE YOU LEFT OFF"
-          }}</span>
-          <h2>{{ register ? "Make yourself at home." : "Welcome back." }}</h2>
-          <p>
-            {{
-              register
-                ? "A name, an email, and you’re on your way."
-                : "Your next good conversation is waiting."
-            }}
-          </p>
+          <h2>{{ register ? "Create your account" : "Welcome back" }}</h2>
+          <p v-if="register">You’ll get a LEGO-style profile picture you can change anytime.</p>
         </div>
         <p
           v-if="
@@ -998,9 +1018,6 @@ onUnmounted(() => {
             {{ register ? "Sign in" : "Create an account" }}
           </button>
         </p>
-        <div class="auth-card-bottom">
-          <Check :size="13" /> Your conversations, kept close.
-        </div>
       </section>
     </div>
     <footer class="auth-foot">LESS NOISE. MORE YOU.</footer>
@@ -1105,14 +1122,13 @@ onUnmounted(() => {
             :aria-current="activeId === thread.id ? 'true' : undefined"
             @click="router.push({ path: '/app', query: { chat: thread.id } })"
           >
-            <span class="avatar" :class="hue(title(thread))"
-              >{{ title(thread).slice(0, 1)
-              }}<i
+            <ProfileAvatar :class="hue(title(thread))" :name="title(thread)" :url="thread.type === 'direct' ? thread.peer.avatarUrl : null">
+              <i
                 v-if="thread.type === 'direct' && online.has(thread.peer.id)"
                 class="avatar-status"
                 title="Online"
-              ></i></span
-            ><span class="thread-info"
+              ></i>
+            </ProfileAvatar><span class="thread-info"
               ><strong>{{ title(thread) }}</strong
               ><span>{{
                 thread.lastMessage
@@ -1162,7 +1178,9 @@ onUnmounted(() => {
         </button>
       </div>
       <footer class="list-footer">
-        <span class="avatar self-avatar">{{ me.data.value?.username.slice(0, 1) }}</span>
+        <button type="button" class="profile-avatar-button" aria-label="Change profile picture" @click="openAvatarPicker">
+          <ProfileAvatar class="self-avatar" :name="me.data.value?.username ?? ''" :url="me.data.value?.avatarUrl" />
+        </button>
         <div><strong>{{ me.data.value?.username }}</strong></div>
         <button
           class="icon-button"
@@ -1183,9 +1201,7 @@ onUnmounted(() => {
             @click="router.push('/app')"
           >
             <ArrowLeft :size="21" /></button
-          ><span class="avatar small" :class="hue(title(active))">{{
-            title(active).slice(0, 1)
-          }}</span>
+          ><ProfileAvatar class="small" :class="hue(title(active))" :name="title(active)" :url="active.type === 'direct' ? active.peer.avatarUrl : null" />
           <div>
             <h2>{{ title(active) }}</h2>
             <span class="recipient-status"
@@ -1254,9 +1270,7 @@ onUnmounted(() => {
               </button>
             </div>
             <div v-else-if="!displayed.length" class="conversation-start">
-              <span class="avatar large" :class="hue(title(active))">{{
-                title(active).slice(0, 1)
-              }}</span><span class="eyebrow">THE START OF SOMETHING</span>
+              <ProfileAvatar class="large" :class="hue(title(active))" :name="title(active)" :url="active.type === 'direct' ? active.peer.avatarUrl : null" /><span class="eyebrow">THE START OF SOMETHING</span>
               <h2>Just say hello.</h2>
               <p>
                 This is your space with {{ title(active) }}.<br />A little
@@ -1523,6 +1537,26 @@ onUnmounted(() => {
         </button>
       </div>
     </section>
+    <dialog ref="avatarDialog" class="modal avatar-dialog" aria-labelledby="avatar-dialog-title">
+      <header>
+        <h2 id="avatar-dialog-title">Profile picture</h2>
+        <button type="button" class="icon-button" aria-label="Close profile picture picker" @click="avatarDialog?.close()">
+          <X :size="18" />
+        </button>
+      </header>
+      <div class="profile-avatar-options" role="group" aria-label="Profile pictures" :aria-busy="avatarSaving">
+        <button v-for="avatar in profileAvatars" :key="avatar.url" type="button"
+          :aria-pressed="me.data.value?.avatarUrl === avatar.url" :disabled="avatarSaving" @click="saveAvatar(avatar.url)">
+          <ProfileAvatar :name="avatar.name" :url="avatar.url" />
+          <span>{{ avatar.name }}</span>
+          <Check v-if="me.data.value?.avatarUrl === avatar.url" class="profile-avatar-selected" :size="14" aria-hidden="true" />
+        </button>
+      </div>
+      <p v-if="avatarError" class="error" role="alert">{{ avatarError }}</p>
+      <p v-if="avatarSaving" role="status">Saving profile picture…</p>
+      <button v-if="me.data.value?.avatarUrl" type="button" class="button button-outline"
+        :disabled="avatarSaving" @click="saveAvatar(null)">Use initials</button>
+    </dialog>
     <dialog
       ref="newChatDialog"
       class="modal"
@@ -1573,9 +1607,7 @@ onUnmounted(() => {
           :disabled="!!starting"
           @click="startChat(user)"
         >
-          <span class="avatar" :class="hue(user.username)">{{
-            user.username.slice(0, 1)
-          }}</span><span class="thread-info"
+          <ProfileAvatar :class="hue(user.username)" :name="user.username" :url="user.avatarUrl" /><span class="thread-info"
             ><strong>{{ user.username }}</strong
             ><span>Start your conversation</span></span
           ><LoaderCircle

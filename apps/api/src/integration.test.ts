@@ -1,4 +1,5 @@
 import { describe, test, expect, afterAll } from "bun:test";
+import { legoAvatars } from "@chat/contracts/avatars";
 import {
   authResponseSchema,
   userResponseSchema,
@@ -90,6 +91,7 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     expect(r.status).toBe(201);
     alice = r.data;
     expect(alice.user.username).toBe("alice");
+    expect(legoAvatars.map((avatar) => avatar.url)).toContain(alice.user.avatarUrl);
     expect(JSON.stringify(alice)).not.toContain("passwordHash");
     r = await api("/auth/register", "POST", {
       ...identity("other"),

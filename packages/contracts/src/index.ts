@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { stickerIds } from "./stickers";
 export * from "./stickers";
+export * from "./avatars";
 export const stickerSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("gather"), id: z.enum(stickerIds) }),
   z.object({ provider: z.literal("giphy"), id: z.string().regex(/^[a-zA-Z0-9]{1,80}$/) }),

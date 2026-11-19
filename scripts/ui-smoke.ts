@@ -11,8 +11,8 @@ function cdp(method: string, params: object = {}): Promise<any> {
   const id = ++sequence;
   return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
 }
-const user = { id: '111111111111111111111111', username: 'alice' };
-const peer = { id: '222222222222222222222222', username: 'jamie' };
+const user = { id: '111111111111111111111111', username: 'alice', avatarUrl: null as string | null };
+const peer = { id: '222222222222222222222222', username: 'jamie', avatarUrl: '/avatars/astronaut.jpg' };
 const threadId = '333333333333333333333333';
 const now = new Date().toISOString();
 const messages: any[] = [];
@@ -54,6 +54,10 @@ socket.onmessage = async event => {
       return;
     }
     if (url.pathname === '/api/auth/me') body = user;
+    else if (url.pathname === '/api/users/me' && request.method === 'PATCH') {
+      user.avatarUrl = JSON.parse(request.postData).avatarUrl;
+      body = user;
+    }
     else if (url.pathname === '/api/conversations') body = [{ id: threadId, type: 'direct', peer, updatedAt: now }, ...(vaultCreated ? [{ id: vaultId, type: 'vault', name: 'My devices', peer: user, updatedAt: now }] : [])];
     else if (url.pathname === '/api/conversations/vault') { vaultCreated = true; body = { id: vaultId, type: 'vault', name: 'My devices', peer: user, updatedAt: now }; }
     else if (url.pathname.endsWith('/uploads')) {
@@ -190,6 +194,15 @@ try {
   assert(await evaluate(`!!document.querySelector('.message-attachment [aria-label="Save bridge-test.png to this device"]')`), 'attachment exposes an explicit save-to-device control');
   await evaluate(`document.querySelector('[aria-label="Back to messages"]').click()`);
   await waitFor(`!document.querySelector('.conversation-panel').classList.contains('mobile-hidden')`);
+  assert(await evaluate(`document.querySelector('.thread .avatar img')?.getAttribute('src') === '/avatars/astronaut.jpg'`), 'conversation list shows the peer’s LEGO-style picture');
+  await evaluate(`document.querySelector('.profile-avatar-button').click()`);
+  await waitFor(`document.querySelector('.avatar-dialog[open] .profile-avatar-options img')?.naturalWidth > 0`);
+  await evaluate(`document.querySelector('.profile-avatar-options button').click()`);
+  await waitFor(`!document.querySelector('.avatar-dialog').open && !!document.querySelector('.profile-avatar-button img[src="/avatars/explorer.jpg"]')`);
+  assert(user.avatarUrl === '/avatars/explorer.jpg', 'profile picker saves and displays the selected avatar');
+  await evaluate(`document.querySelector('.profile-avatar-button').click(); document.querySelector('.avatar-dialog .button-outline').click()`);
+  await waitFor(`!document.querySelector('.avatar-dialog').open && !document.querySelector('.profile-avatar-button img')`);
+  assert(user.avatarUrl === null, 'profile picker restores initials');
   for (const color of ['sage', 'ocean', 'rose', 'violet']) {
     await evaluate(`{ const picker = document.querySelector('.appearance-picker select'); picker.value = 'Light:${color}'; picker.dispatchEvent(new Event('change', { bubbles: true })); }`);
     await waitFor(`document.documentElement.dataset.color === '${color}'`);

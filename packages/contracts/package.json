@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./stickers": "./src/stickers.ts"
+    "./stickers": "./src/stickers.ts",
+    "./avatars": "./src/avatars.ts"
   },
   "dependencies": {
     "zod": "^4.0.0"

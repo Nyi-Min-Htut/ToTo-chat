@@ -1,5 +1,5 @@
 import { t } from "elysia";
-import { stickerIds, reactionEmoji } from "@chat/contracts";
+import { stickerIds, reactionEmoji, profileAvatars } from "@chat/contracts";
 export const strictObject: typeof t.Object = (properties, options) =>
   t.Object(properties, { ...options, additionalProperties: false });
 export const id = t.String({ pattern: "^[a-fA-F0-9]{24}$" });
@@ -11,6 +11,7 @@ export const profile = {
   avatarUrl: t.Optional(
     t.Union([
       t.String({ format: "uri", maxLength: 2048, pattern: "^https?://" }),
+      ...profileAvatars.map(avatar => t.Literal(avatar.url)),
       t.Null(),
     ]),
   ),
