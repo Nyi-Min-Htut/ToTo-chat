@@ -10,10 +10,8 @@ import {
   Check,
   LogOut,
   MessageCircle,
-  Moon,
   Plus,
   Search,
-  Sun,
   X,
   LoaderCircle,
   Reply,
@@ -49,7 +47,6 @@ import {
 } from "@chat/contracts";
 import { api, ApiError } from "../api";
 import { usePreferences } from "../state";
-import VibePicker from "../components/VibePicker.vue";
 import AttachmentUploader from "../components/AttachmentUploader.vue";
 import MessageAttachment from "../components/MessageAttachment.vue";
 import StickerTray from "../components/StickerTray.vue";
@@ -1151,28 +1148,23 @@ onUnmounted(() => {
             </button></div
         ></template>
       </div>
-      <VibePicker />
       <button type="button" class="device-bridge-button" :disabled="vaultBusy" @click="openVault"><Laptop :size="18" /><span><strong>My devices</strong><small>Phone ↔ laptop · your private space</small></span><ArrowUpRight :size="16" /></button>
-      <div class="list-preferences"><ThemePicker /><button type="button" class="icon-button" :aria-label="preferences.motion ? 'Pause 3D motion' : 'Enable 3D motion'" :aria-pressed="preferences.motion" @click="preferences.motion = !preferences.motion"><Sparkles :size="17" /></button></div>
-      <footer class="list-footer">
-        <span class="avatar self-avatar">{{
-          me.data.value?.username.slice(0, 1)
-        }}</span>
-        <div>
-          <strong>{{ me.data.value?.username }}</strong><span
-            >Your little corner</span
-          >
-        </div>
+      <div class="list-preferences">
+        <ThemePicker />
         <button
+          type="button"
           class="icon-button"
-          :aria-label="preferences.dark ? 'Use light theme' : 'Use dark theme'"
-          @click="preferences.dark = !preferences.dark"
+          :aria-label="preferences.motion ? 'Pause 3D motion' : 'Enable 3D motion'"
+          :aria-pressed="preferences.motion"
+          @click="preferences.motion = !preferences.motion"
         >
-          <Sun v-if="preferences.dark" :size="17" /><Moon
-            v-else
-            :size="17"
-          /></button
-        ><button
+          <Sparkles :size="17" />
+        </button>
+      </div>
+      <footer class="list-footer">
+        <span class="avatar self-avatar">{{ me.data.value?.username.slice(0, 1) }}</span>
+        <div><strong>{{ me.data.value?.username }}</strong></div>
+        <button
           class="icon-button"
           aria-label="Sign out"
           title="Sign out"

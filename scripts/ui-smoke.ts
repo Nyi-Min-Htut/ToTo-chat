@@ -191,38 +191,29 @@ try {
   await evaluate(`document.querySelector('[aria-label="Back to messages"]').click()`);
   await waitFor(`!document.querySelector('.conversation-panel').classList.contains('mobile-hidden')`);
   for (const color of ['sage', 'ocean', 'rose', 'violet']) {
-    await evaluate(`document.querySelector('[aria-label="${color} color theme"]').click()`);
+    await evaluate(`{ const picker = document.querySelector('.appearance-picker select'); picker.value = 'Light:${color}'; picker.dispatchEvent(new Event('change', { bubbles: true })); }`);
     await waitFor(`document.documentElement.dataset.color === '${color}'`);
   }
-  assert(true, 'all four theme selectors update the page');
+  assert(true, 'all four palettes in the theme dropdown update the page');
   await evaluate(`document.querySelector('.device-bridge-button').click()`);
   await waitFor(`!!document.querySelector('.bridge-note')`);
   assert(await evaluate(`document.querySelector('.chat-header').textContent.includes('My devices')`), 'private My devices space opens from the conversation list');
   await evaluate(`document.querySelector('[aria-label="Back to messages"]').click()`);
   await waitFor(`!document.querySelector('.conversation-panel').classList.contains('mobile-hidden')`);
   await evaluate(`document.querySelector('[aria-label="Enable 3D motion"]')?.click()`);
-  for (const [label, effect] of [['Rainy', 'rain'], ['Snow', 'snow'], ['Summer', 'summer']]) {
-    await evaluate(`document.querySelector('[aria-label="${label} vibe"]').click()`);
-    await waitFor(`!!document.querySelector('.weather-${effect}')`);
-    if (effect === 'rain' || effect === 'snow') assert(await evaluate(`Array.from(document.querySelectorAll('.weather-particle')).some(particle => { const box = particle.getBoundingClientRect(); return box.bottom > 0 && box.top < innerHeight; })`), `${effect} particles are visible immediately`);
-  }
-  assert(await evaluate(`getComputedStyle(document.querySelector('.weather-layer')).pointerEvents === 'none'`), 'weather effects do not intercept taps');
-  const bridgeCapture = await cdp('Page.captureScreenshot', { format: 'png' });
-  await Bun.write('/tmp/gather-bridge-vibes.png', Buffer.from(bridgeCapture.data, 'base64'));
-  assert(await evaluate(`localStorage.getItem('vibe') === 'summer'`), 'summer, rain and snow effects switch and persist');
-  await evaluate(`document.querySelector('[aria-label="Use dark theme"]')?.click()`);
+  await evaluate(`const theme = document.querySelector('.appearance-picker select'); theme.value = 'Dark:violet'; theme.dispatchEvent(new Event('change', { bubbles: true }))`);
   await waitFor(`document.documentElement.classList.contains('dark')`);
   assert(await evaluate(`localStorage.getItem('color-theme') === 'violet' && localStorage.getItem('theme') === 'dark'`), 'color and dark mode preferences persist');
   await evaluate(`document.querySelector('[aria-label="Pause 3D motion"]')?.click()`);
   await waitFor(`document.documentElement.classList.contains('calm')`);
   assert(true, 'motion toggle enables calm mode');
-  assert(await evaluate(`!document.querySelector('.weather-layer')`), 'calm mode stops weather effects');
   await evaluate(`document.querySelector('[aria-label="Enable 3D motion"]').click()`);
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  assert(await evaluate(`getComputedStyle(document.querySelector('.theme-swatch')).transitionDuration === '0s'`), 'reduced motion disables transitions');
+  assert(await evaluate(`getComputedStyle(document.querySelector('.thread')).transitionDuration === '0s'`), 'reduced motion disables transitions');
   await cdp('Page.navigate', { url: 'http://localhost:3000/' });
   await waitFor(`!!document.querySelector('.hero')`);
-  for (const width of [375, 768, 1440]) {
+  assert(await evaluate(`document.querySelector('.appearance-picker select').value === 'Dark:violet'`), 'landing dropdown restores the saved theme');
+  for (const width of [320, 375, 768, 1440]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 769 });
     assert(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), `landing fits ${width}px`);
   }

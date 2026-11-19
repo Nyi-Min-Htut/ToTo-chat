@@ -10,15 +10,10 @@ import {
   Radio,
   ChevronDown,
   Plus,
-  Sun,
-  Moon,
   BookOpen,
 } from "lucide-vue-next";
-import VibePicker from "../components/VibePicker.vue";
 import MotionScene from "../components/MotionScene.vue";
 import ThemePicker from "../components/ThemePicker.vue";
-import { usePreferences } from "../state";
-const preferences = usePreferences();
 const demoSent = ref(false);
 const faqs = [
   {
@@ -54,16 +49,7 @@ const faqs = [
       </nav>
       <div class="nav-actions">
         <ThemePicker />
-        <button
-          class="icon-button theme-button"
-          @click="preferences.dark = !preferences.dark"
-          :aria-label="preferences.dark ? 'Use light theme' : 'Use dark theme'"
-        >
-          <Sun v-if="preferences.dark" :size="17" /><Moon
-            v-else
-            :size="17"
-          /></button
-        ><RouterLink to="/app" class="nav-signin">Sign in</RouterLink
+        <RouterLink to="/app" class="nav-signin">Sign in</RouterLink
         ><RouterLink
           to="/app?mode=register"
           class="button button-dark button-small"
@@ -71,7 +57,6 @@ const faqs = [
         /></RouterLink>
       </div>
     </header>
-    <div class="landing-vibes page-width"><VibePicker /></div>
     <main id="main">
       <section class="hero page-width">
         <div class="hero-copy">

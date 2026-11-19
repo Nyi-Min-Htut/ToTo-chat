@@ -246,7 +246,7 @@ On a narrow window, the conversation list and active chat occupy separate views.
 3. Saved conversations/messages remain.
 4. Other independently logged-in sessions remain signed in. Tabs sharing the revoked session lose authentication on their next operation or socket check; their visual screen may not change immediately.
 
-### My devices, attachments, and weather vibes
+### My devices and attachments
 
 Choose **My devices**, then sign into the same account at the same server URL on a second device. Send a file on the phone and find it in that private conversation on the laptop. Tap the download icon to save it; the app does not silently write to disk. The laptop hosting the server must remain awake/reachable.
 
@@ -254,9 +254,9 @@ For trusted same-Wi-Fi development, stop the current dev command and run `bun ru
 
 Use the paperclip or photos/video icon, drag files into the conversation, or paste an image into the composer. Each file is at most 100 MB; the queue shows progress and supports Pause/Resume. Retries reuse received chunks in the current open conversation. Switching conversations/reloading drops the local queue. A temporary server upload expires after 24 hours and is cleaned when the owner starts another upload. Supported photos and MP4/WebM containers preview in chat; other files download explicitly. Device codec support still determines whether a video plays.
 
-Choose **Summer**, **Rainy**, or **Snow** above My devices or on the landing page. Effects stay behind your interactions, are lighter on mobile, and turn off with calm/reduced-motion settings. **Clear** removes them.
+### Themes, stickers, reactions, and motion
 
-### Stickers, reactions, and motion
+Use the **Theme** dropdown on the landing page or in the conversation list to choose a light or dark palette. The browser remembers your selection.
 
 Use the smile action on a saved message to choose a reaction. Tap your selected reaction to remove it. Double-click a message bubble for a heart. Reactions persist and sync to conversation participants; each member has one reaction per message. Sticker messages can be replied to or deleted, but cannot be edited.
 

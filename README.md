@@ -319,15 +319,14 @@ Routes (also available under `/api/v1`):
 - `DELETE /api/uploads/:id`: cancel an unfinished upload.
 - `GET /api/messages/:id/file`: authenticated attachment download; `?inline=1` for supported media; single HTTP Range supported.
 
-## Weather vibes
+## Appearance
 
-Use **Clear**, **Summer**, **Rainy**, or **Snow** on the landing page or above My devices in the conversation list. Summer adds a sun; Rainy/Snow animate across the viewport. These settings persist per browser independently of the four color palettes. Effects do not intercept clicks, use fewer particles on mobile, stop when the tab is hidden, and disappear in calm/reduced-motion mode.
-
+Use the **Theme** dropdown on the landing page or in the conversation list to choose Sage, Ocean, Rose, or Violet in light or dark mode. Your choice is saved in the browser.
 
 ## Localhost WebSocket recovery and responsiveness
 
 Development allows the configured FRONTEND_URL plus localhost/127.0.0.1/[::1] aliases using the same protocol/port. This lets a `dev:lan` session also work at localhost. Production still accepts only the configured origin; origins are not rewritten or accepted with a wildcard. A localhost 403 **Invalid origin** used to block both requests and WebSocket upgrades.
 
-Failed WebSocket upgrades now verify the HTTP session and use the existing rotating refresh flow before retrying. Revoked/expired sessions return to sign-in; blocked origins stop automatic retries with an explanation. Online/visible events resume disconnected sockets, old socket callbacks are ignored, and retry uses backoff. Conversation peer profiles load in one batch rather than one query per row, and burst updates coalesce conversation-list refreshes. Route/tray transitions are shorter and rain/snow particles start across the viewport rather than waiting to drift into view.
+Failed WebSocket upgrades now verify the HTTP session and use the existing rotating refresh flow before retrying. Revoked/expired sessions return to sign-in; blocked origins stop automatic retries with an explanation. Online/visible events resume disconnected sockets, old socket callbacks are ignored, and retry uses backoff. Conversation peer profiles load in one batch rather than one query per row, and burst updates coalesce conversation-list refreshes. Route and tray transitions are shorter.
 
 `bun run test:realtime` starts an isolated real API and Vite proxy with in-memory database fixtures on temporary ports. It tests authenticated upgrade/ping, hostile-origin rejection, expired access/refresh recovery and batched profile lookup without accessing MongoDB or real accounts. `bun scripts/ui-smoke.ts` also tests abnormal-close refresh and stale-socket suppression using browser transport fixtures. These do not replace real Atlas/two-device integration testing.

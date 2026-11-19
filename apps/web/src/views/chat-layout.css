@@ -133,6 +133,41 @@
   outline-offset: -2px;
 }
 
+.workspace .device-bridge-button {
+  border-radius: 24px;
+}
+
+.workspace .list-preferences {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 18px 10px;
+}
+
+.workspace .list-preferences .appearance-picker {
+  flex: 1;
+}
+
+.workspace .list-preferences .icon-button {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.workspace .list-preferences .icon-button[aria-pressed="true"] {
+  background: var(--soft);
+}
+
+.workspace .list-footer {
+  gap: 12px;
+}
+
+.workspace .list-footer strong {
+  font-size: 13px;
+}
+
 @media (max-width: 620px) {
   .workspace .chat-header,
   .workspace .message-list,
