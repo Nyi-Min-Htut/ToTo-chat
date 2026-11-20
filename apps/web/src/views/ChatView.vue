@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, shallowRef, triggerRef, watch, watchEffect } from "vue";
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, shallowRef, triggerRef, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
@@ -54,7 +54,6 @@ import { usePushNotifications } from "../push";
 import { usePreferences } from "../state";
 import AttachmentUploader from "../components/AttachmentUploader.vue";
 import MessageAttachment from "../components/MessageAttachment.vue";
-import StickerTray from "../components/StickerTray.vue";
 import MessageSticker from "../components/MessageSticker.vue";
 import ProfileAvatar from "../components/ProfileAvatar.vue";
 import InstallButton from "../components/InstallButton.vue";
@@ -62,6 +61,7 @@ import ThemePicker from "../components/ThemePicker.vue";
 import VoiceRecorder from "../components/VoiceRecorder.vue";
 import VoicePlayer from "../components/VoicePlayer.vue";
 import { emojiPalette, suggestExpressions } from "../expressions";
+const StickerTray = defineAsyncComponent(() => import("../components/StickerTray.vue"));
 const attachmentUploader = ref<InstanceType<typeof AttachmentUploader>>();
 const vaultBusy = ref(false);
 async function openVault() {
@@ -302,15 +302,15 @@ function clearActiveNotifications() {
 }
 const history = useQuery({
   queryKey: computed(() => ["messages", activeId.value]),
-  queryFn: () =>
+  queryFn: ({ queryKey: [, id], signal }) =>
     api<Page>(
-      `/conversations/${activeId.value}/messages`,
-      {},
+      `/conversations/${id}/messages`,
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) },
       historyResponseSchema,
     ),
   enabled: computed(() => signedIn.value && !!activeId.value),
   staleTime: 10000,
-  gcTime: 15_000,
+  gcTime: 0,
 });
 const older = shallowRef<ChatMessage[]>([]);
 const olderCursor = ref<string | null>();
@@ -372,6 +372,10 @@ const error = ref("");
 const authError = ref("");
 const busy = ref(false);
 const draft = ref("");
+const stickerTrayUsed = ref(false);
+watch([draft, stickersOpen], ([text, open]) => {
+  if (text || open) stickerTrayUsed.value = true;
+});
 const scroll = ref<HTMLElement>();
 const composer = ref<HTMLTextAreaElement>();
 const newMessages = ref(0);
@@ -1613,7 +1617,7 @@ onUnmounted(() => {
               <X :size="16" />
             </button>
           </div>
-          <StickerTray v-if="!editing && !emojiOpen" :key="activeId" :text="draft" :open="stickersOpen" :disabled="stickerSending" @select="sendSticker" @close="stickersOpen = false" />
+          <StickerTray v-if="stickerTrayUsed && !editing && !emojiOpen" :key="activeId" :text="draft" :open="stickersOpen" :disabled="stickerSending" @select="sendSticker" @close="stickersOpen = false" />
           <div v-if="suggestion && !emojiOpen && !editing && !stickersOpen" class="expression-suggestions" aria-label="Suggested emoji">
             <span>{{ suggestion.label }}</span>
             <button v-for="emoji in suggestion.emoji" :key="emoji" type="button" :aria-label="`Insert ${emoji}`" @click="insertEmoji(emoji)">{{ emoji }}</button>

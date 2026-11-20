@@ -85,16 +85,17 @@ export async function putChunk(id: ObjectId, ownerId: ObjectId, index: number, r
   if (item.status !== 'uploading') throw new HttpError(409, 'Upload is already finishing');
   const count = Math.ceil(item.size / FILE_CHUNK_SIZE);
   if (!Number.isInteger(index) || index < 0 || index >= count) throw new HttpError(400, 'Invalid chunk index');
+  const expectedSize = Math.min(FILE_CHUNK_SIZE, item.size - index * FILE_CHUNK_SIZE);
   let data: Buffer;
-  try { data = await boundedBody(request, FILE_CHUNK_SIZE); } catch { throw new HttpError(413, 'Upload chunk is too large'); }
-  if (data.length !== Math.min(FILE_CHUNK_SIZE, item.size - index * FILE_CHUNK_SIZE)) throw new HttpError(400, 'Incomplete upload chunk');
+  try { data = await boundedBody(request, FILE_CHUNK_SIZE, expectedSize); } catch { throw new HttpError(413, 'Upload chunk is too large'); }
+  if (data.length !== expectedSize) throw new HttpError(400, 'Incomplete upload chunk');
   const digest = createHash('sha256').update(data).digest('hex');
   if (request.headers.has('x-chunk-sha256') && request.headers.get('x-chunk-sha256') !== digest) throw new HttpError(400, 'Upload checksum did not match. Retry this file.');
   const encrypted = encryptChunk(data, key, `${id}:${index}`);
   try { await chunks.insertOne({ _id: new ObjectId(), uploadId: id, index, digest, size: data.length, data: new Binary(encrypted.encrypted), iv: new Binary(encrypted.iv), tag: new Binary(encrypted.tag) }); }
   catch (error) {
     if ((error as { code: number }).code !== 11000) throw error;
-    const previous = await chunks.findOne({ uploadId: id, index });
+    const previous = await chunks.findOne({ uploadId: id, index }, { projection: { digest: 1 } });
     if (previous?.digest !== digest) throw new HttpError(409, 'This chunk belongs to different file content');
   }
   // Cancellation may have raced the streamed read. Do not leave detached data behind.
@@ -150,22 +151,24 @@ export async function downloadFile(messageId: ObjectId, userId: ObjectId, reques
   // Authenticate/decrypt first chunk before committing headers so damaged storage does not return a false success.
   const first = await chunks.findOne({ uploadId: id, index: startChunk });
   if (!first) throw new HttpError(503, 'File is temporarily unavailable');
-  const firstData = decode(first);
+  let firstData: Buffer | undefined = decode(first);
   let next = startChunk;
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         if (next > endChunk) { controller.close(); return; }
-        const data = next === startChunk ? firstData : decode((await chunks.findOne({ uploadId: id, index: next }))!);
+        const data = firstData ?? decode((await chunks.findOne({ uploadId: id, index: next }))!);
+        firstData = undefined;
         const start = next === startChunk ? range.start % FILE_CHUNK_SIZE : 0;
         const end = next === endChunk ? range.end % FILE_CHUNK_SIZE + 1 : data.length;
-        next++; controller.enqueue(new Uint8Array(data.subarray(start, end)));
+        next++; controller.enqueue(data.subarray(start, end));
       } catch (error) {
         logError("api.files", "download.stream", error);
         controller.error(error);
       }
     },
-  });
+    cancel() { firstData = undefined; },
+  }, { highWaterMark: 0 });
   const inline = new URL(request.url).searchParams.get('inline') === '1' && /^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm))$/.test(attachment.mimeType);
   const headers: Record<string, string> = { 'Content-Type': inline ? attachment.mimeType : 'application/octet-stream', 'Content-Length': String(range.end - range.start + 1), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="download"; filename*=UTF-8''${encodeURIComponent(item.name).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16)}`)}` };
   if (range.partial) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${item.size}`;

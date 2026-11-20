@@ -1,5 +1,5 @@
 import { type ObjectId } from "mongodb";
-import { sendNotification, type PushSubscription } from "web-push";
+import type { PushSubscription } from "web-push";
 import { hash } from "./auth";
 import { config } from "./config";
 import { db } from "./database";
@@ -61,6 +61,7 @@ export async function notifyNewMessage(recipients: ObjectId[], conversationId: s
   async function deliver(subscription: StoredSubscription) {
     if (!allowedEndpoint(subscription.endpoint)) return;
     try {
+      const { sendNotification } = await import("web-push");
       await sendNotification(subscription, payload, options);
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;

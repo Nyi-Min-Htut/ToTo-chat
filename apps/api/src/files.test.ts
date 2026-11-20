@@ -37,4 +37,17 @@ describe('encrypted attachment boundaries', () => {
     await expect(boundedBody(new Request('http://localhost', { method: 'POST', body }), 8)).rejects.toThrow('TOO_LARGE');
     expect(await boundedBody(new Request('http://localhost', { method: 'POST', body: 'hello' }), 8)).toEqual(Buffer.from('hello'));
   });
+  test('combines fragmented bodies without keeping unused bytes or losing data past the size hint', async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        const first = Uint8Array.of(0, 1, 2, 0);
+        controller.enqueue(first.subarray(1, 3));
+        controller.enqueue(Uint8Array.of(3));
+        controller.enqueue(Uint8Array.of(4, 5, 6));
+        controller.close();
+      },
+    });
+    const request = new Request('http://localhost', { method: 'POST', body });
+    expect(await boundedBody(request, 8, 4)).toEqual(Buffer.from([1, 2, 3, 4, 5, 6]));
+  });
 });

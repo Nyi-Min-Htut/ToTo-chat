@@ -19,13 +19,16 @@ export function encryptChunk(data: Uint8Array, key: Buffer, context: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(context));
-  const encrypted = Buffer.concat([cipher.update(data), cipher.final()]);
-  return { encrypted, iv, tag: cipher.getAuthTag() };
+  const encrypted = cipher.update(data);
+  const final = cipher.final();
+  return { encrypted: final.length ? Buffer.concat([encrypted, final]) : encrypted, iv, tag: cipher.getAuthTag() };
 }
 export function decryptChunk(encrypted: Uint8Array, key: Buffer, context: string, iv: Uint8Array, tag: Uint8Array) {
   const decipher = createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAAD(Buffer.from(context)); decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(encrypted), decipher.final()]);
+  const data = decipher.update(encrypted);
+  const final = decipher.final();
+  return final.length ? Buffer.concat([data, final]) : data;
 }
 export function byteRange(value: string | null, size: number) {
   if (!value) return { start: 0, end: size - 1, partial: false };
@@ -36,12 +39,37 @@ export function byteRange(value: string | null, size: number) {
   const end = suffix || !match[2] ? size - 1 : Math.min(size - 1, Number(match[2]));
   return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && start <= end && start < size ? { start, end, partial: true } : null;
 }
-export async function boundedBody(request: Request, max: number) {
+export async function boundedBody(request: Request, max: number, expectedSize = max) {
   if (Number(request.headers.get('content-length')) > max) throw new Error('TOO_LARGE');
   const reader = request.body?.getReader();
   if (!reader) return Buffer.alloc(0);
-  const chunks: Uint8Array[] = []; let size = 0;
-  try { while (true) { const { value, done } = await reader.read(); if (done) break; size += value.length; if (size > max) { await reader.cancel(); throw new Error('TOO_LARGE'); } chunks.push(value); } }
-  finally { reader.releaseLock(); }
-  return Buffer.concat(chunks);
+  let data: Buffer | undefined;
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value.length) continue;
+      if (size + value.length > max) {
+        await reader.cancel();
+        throw new Error('TOO_LARGE');
+      }
+      if (!data) {
+        data = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      } else {
+        const required = size + value.length;
+        if (required > data.length) {
+          const capacity = Math.min(max, Math.max(expectedSize, required, data.length * 2));
+          const buffer = Buffer.allocUnsafe(capacity);
+          buffer.set(data.subarray(0, size));
+          data = buffer;
+        }
+        data.set(value, size);
+      }
+      size += value.length;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return data?.subarray(0, size) ?? Buffer.alloc(0);
 }
