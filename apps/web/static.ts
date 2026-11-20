@@ -7,6 +7,7 @@ const contentSecurityPolicy = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.giphy.com",
+  "manifest-src 'self'",
   "font-src 'self'",
   "media-src 'self' blob:",
   "connect-src 'self' https://api.giphy.com",

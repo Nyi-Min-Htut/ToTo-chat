@@ -26,6 +26,8 @@ import {
   Sticker as StickerIcon,
   Sparkles,
   Laptop,
+  Bell,
+  BellOff,
 } from "lucide-vue-next";
 import {
   serverEventSchema,
@@ -54,6 +56,7 @@ import MessageAttachment from "../components/MessageAttachment.vue";
 import StickerTray from "../components/StickerTray.vue";
 import MessageSticker from "../components/MessageSticker.vue";
 import ProfileAvatar from "../components/ProfileAvatar.vue";
+import InstallButton from "../components/InstallButton.vue";
 import ThemePicker from "../components/ThemePicker.vue";
 import VoiceRecorder from "../components/VoiceRecorder.vue";
 import VoicePlayer from "../components/VoicePlayer.vue";
@@ -191,6 +194,67 @@ const title = (thread: Thread) =>
     ? thread.name || "Group conversation"
     : thread.peer.username;
 const notification = ref<Message>();
+const unreadMessages = ref(new Map<string, Message>());
+const unreadCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const message of unreadMessages.value.values()) {
+    counts.set(message.conversationId, (counts.get(message.conversationId) ?? 0) + 1);
+  }
+  return counts;
+});
+const desktopSupported = window.isSecureContext && "Notification" in window;
+const desktopEnabled = computed(() => desktopSupported && preferences.desktopNotifications);
+const desktopStatus = ref("");
+const requestingPermission = ref(false);
+const desktopAlerts = new Map<string, Notification>();
+
+async function toggleDesktopNotifications() {
+  desktopStatus.value = "";
+  if (desktopEnabled.value) {
+    preferences.desktopNotifications = false;
+    closeDesktopAlerts();
+    return;
+  }
+  requestingPermission.value = true;
+  try {
+    const permission = await Notification.requestPermission();
+    preferences.desktopNotifications = permission === "granted";
+    if (permission === "denied") desktopStatus.value = "Allow notifications for this site in your browser settings.";
+  } catch {
+    desktopStatus.value = "Desktop notifications are unavailable in this browser.";
+  } finally {
+    requestingPermission.value = false;
+  }
+}
+
+function closeDesktopAlerts() {
+  for (const alert of desktopAlerts.values()) alert.close();
+  desktopAlerts.clear();
+}
+
+function showDesktopAlert(conversationId: string) {
+  if (!desktopEnabled.value || Notification.permission !== "granted") return;
+  try {
+    desktopAlerts.get(conversationId)?.close();
+    const alert = new Notification("New message on Gather", {
+      icon: "/favicon.svg",
+      tag: `gather-${conversationId}`,
+    });
+    desktopAlerts.set(conversationId, alert);
+    alert.onclose = () => {
+      if (desktopAlerts.get(conversationId) === alert) desktopAlerts.delete(conversationId);
+    };
+    alert.onclick = () => {
+      window.focus();
+      void router.push({ path: "/app", query: { chat: conversationId } });
+      alert.close();
+    };
+  } catch {
+    // Some browsers expose Notification but disallow page-created alerts.
+    preferences.desktopNotifications = false;
+    desktopStatus.value = "Desktop notifications are unavailable in this browser.";
+  }
+}
 const notificationTitle = computed(() => {
   const thread = threads.data.value?.find(t => t.id === notification.value?.conversationId);
   return thread ? title(thread) : "New message";
@@ -211,13 +275,24 @@ function clearBackgroundNotifications() {
 }
 function notifyMessage(message: Message) {
   if (!me.data.value || message.senderId === me.data.value.id) return;
+  if (!isRetained(message)) return;
+  if (!document.hidden && message.conversationId === activeId.value) return;
+  if (unreadMessages.value.has(message.id)) return;
+  unreadMessages.value.set(message.id, message);
   if (document.hidden) {
     backgroundMessages++;
     document.title = `(${backgroundMessages}) ${initialTabTitle}`;
-  } else if (message.conversationId === activeId.value) {
-    return;
+    showDesktopAlert(message.conversationId);
   }
   notification.value = message;
+}
+
+function clearActiveNotifications() {
+  if (document.hidden) return;
+  for (const [id, message] of unreadMessages.value) {
+    if (message.conversationId === activeId.value) unreadMessages.value.delete(id);
+  }
+  if (notification.value?.conversationId === activeId.value) notification.value = undefined;
 }
 const history = useQuery({
   queryKey: computed(() => ["messages", activeId.value]),
@@ -241,6 +316,9 @@ function isRetained(message: { createdAt: string }) {
 }
 function updateRetentionCutoff() {
   retentionCutoff.value = Date.now() - MESSAGE_RETENTION_MS;
+  for (const [id, message] of unreadMessages.value) {
+    if (!isRetained(message)) unreadMessages.value.delete(id);
+  }
   if ((editing.value && !isRetained(editing.value)) || (replying.value && !isRetained(replying.value))) cancelContext();
   if (deleteTarget.value && !isRetained(deleteTarget.value)) {
     deleteTarget.value = undefined;
@@ -711,7 +789,7 @@ function onDraftInput() {
   typingTimer = setTimeout(stopTyping, 3000);
 }
 function markRead() {
-  if (activeId.value && Date.now() - lastRead > 1500) {
+  if (!document.hidden && activeId.value && Date.now() - lastRead > 1500) {
     socketSend({ type: "message:read", conversationId: activeId.value });
     lastRead = Date.now();
   }
@@ -719,6 +797,8 @@ function markRead() {
 function disconnect() {
   stopped = true;
   notification.value = undefined;
+  unreadMessages.value.clear();
+  closeDesktopAlerts();
   clearBackgroundNotifications();
   connectionGeneration++;
   clearTimeout(refreshThreadsTimer);
@@ -782,6 +862,10 @@ function connect() {
       const parsed = messageResponseSchema.safeParse(data.message);
       if (!parsed.success) return;
       mergeMessage(parsed.data);
+      if (data.type === "message:deleted") {
+        unreadMessages.value.delete(parsed.data.id);
+        if (notification.value?.id === parsed.data.id) notification.value = undefined;
+      }
       refreshThreads();
     } else if (data.type === "presence:online" && data.userId) {
       online.value = new Set([...online.value, data.userId]);
@@ -856,8 +940,8 @@ watch(
   },
   { immediate: true },
 );
-watch(activeId, (id, old) => {
-  if (notification.value?.conversationId === id) notification.value = undefined;
+watch(activeId, (_id, old) => {
+  clearActiveNotifications();
   if (old) socketSend({ type: "typing:stop", conversationId: old });
   emojiOpen.value = false;
   stickersOpen.value = false;
@@ -888,7 +972,15 @@ watch(
 );
 function resumeConnection() {
   updateRetentionCutoff();
-  if (!document.hidden) clearBackgroundNotifications();
+  if (!document.hidden) {
+    clearBackgroundNotifications();
+    closeDesktopAlerts();
+    clearActiveNotifications();
+    if (socket?.readyState === WebSocket.OPEN) {
+      lastRead = 0;
+      markRead();
+    }
+  }
   if (stopped || document.hidden || !navigator.onLine || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
   clearTimeout(reconnect);
   connect();
@@ -1153,7 +1245,14 @@ onUnmounted(() => {
                       : "") + (thread.lastMessage.content || "Message deleted")
                   : "Say the first hello"
               }}</span></span
-            ><span class="thread-time">{{ listDate(thread.updatedAt) }}</span>
+            ><span class="thread-time">
+              {{ listDate(thread.updatedAt) }}
+              <span
+                v-if="unreadCounts.has(thread.id)"
+                class="unread-badge"
+                :aria-label="`${unreadCounts.get(thread.id)} unread messages`"
+              >{{ unreadCounts.get(thread.id) }}</span>
+            </span>
           </button>
           <div v-if="!filteredThreads.length" class="empty-small">
             <MessageCircle :size="26" :stroke-width="1.3" />
@@ -1181,8 +1280,22 @@ onUnmounted(() => {
         ></template>
       </div>
       <button type="button" class="device-bridge-button" :disabled="vaultBusy" @click="openVault"><Laptop :size="18" /><span><strong>My devices</strong><small>Phone ↔ laptop · your private space</small></span><ArrowUpRight :size="16" /></button>
+      <div class="install-row"><InstallButton /></div>
       <div class="list-preferences">
         <ThemePicker />
+        <button
+          v-if="desktopSupported"
+          type="button"
+          class="icon-button"
+          aria-label="Desktop notifications"
+          :title="desktopEnabled ? 'Turn off desktop notifications' : 'Turn on desktop notifications'"
+          :aria-pressed="desktopEnabled"
+          :disabled="requestingPermission"
+          @click="toggleDesktopNotifications"
+        >
+          <Bell v-if="desktopEnabled" :size="17" />
+          <BellOff v-else :size="17" />
+        </button>
         <button
           type="button"
           class="icon-button"
@@ -1193,6 +1306,7 @@ onUnmounted(() => {
           <Sparkles :size="17" />
         </button>
       </div>
+      <p v-if="desktopStatus" class="desktop-notification-status" role="status">{{ desktopStatus }}</p>
       <footer class="list-footer">
         <button type="button" class="profile-avatar-button" aria-label="Change profile picture" @click="openAvatarPicker">
           <ProfileAvatar class="self-avatar" :name="me.data.value?.username ?? ''" :url="me.data.value?.avatarUrl" />
@@ -1680,6 +1794,28 @@ onUnmounted(() => {
 <style src="./chat-layout.css"></style>
 
 <style scoped>
+.unread-badge {
+  display: table;
+  margin: 4px 0 0 auto;
+  min-width: 1.35rem;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  text-align: center;
+  font-weight: 700;
+}
+.install-row:has(button) {
+  margin: 4px 18px 8px;
+}
+.install-row :deep(.install-button) {
+  width: 100%;
+}
+.desktop-notification-status {
+  margin: 0 16px 8px;
+  color: var(--text);
+  font-size: 0.8rem;
+}
 .message-notification {
   position: fixed;
   z-index: 40;

@@ -16,6 +16,7 @@ import MotionScene from "../components/MotionScene.vue";
 import { profileAvatars } from "@chat/contracts/avatars";
 import ProfileAvatar from "../components/ProfileAvatar.vue";
 import ThemePicker from "../components/ThemePicker.vue";
+import InstallButton from "../components/InstallButton.vue";
 const demoSent = ref(false);
 const faqs = [
   {
@@ -77,6 +78,7 @@ const faqs = [
               >Take a look around <ArrowRight :size="16"
             /></a>
           </div>
+          <div class="hero-install"><InstallButton /></div>
           <div class="hero-note">
             <ProfileAvatar v-for="avatar in profileAvatars.slice(0, 3)" :key="avatar.url" class="mini-avatar" :name="avatar.name" :url="avatar.url" />
             <span>Small hellos. Real conversations.</span>

@@ -424,6 +424,9 @@ a {
   font-size: 10px;
   color: var(--muted);
 }
+.hero-install:has(button) {
+  margin-top: 16px;
+}
 .mini-avatar {
   display: grid;
   place-items: center;

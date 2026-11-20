@@ -13,5 +13,7 @@ export const usePreferences = defineStore('preferences', () => {
   watch(dark, value => { document.documentElement.classList.toggle('dark', value); persist('theme', value ? 'dark' : 'light'); }, { immediate: true });
   watch(color, value => { document.documentElement.dataset.color = value; persist('color-theme', value); }, { immediate: true });
   const connection = ref('Connecting');
-  return { dark, color, motion, connection };
+  const desktopNotifications = ref(saved('desktop-notifications') === 'on');
+  watch(desktopNotifications, value => persist('desktop-notifications', value ? 'on' : 'off'));
+  return { dark, color, motion, connection, desktopNotifications };
 });

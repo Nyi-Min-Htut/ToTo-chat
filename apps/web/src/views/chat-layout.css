@@ -193,10 +193,15 @@
 }
 
 @media (max-width: 620px) {
+  .workspace .sidebar-brand {
+    padding-top: calc(18px + env(safe-area-inset-top));
+  }
+
   .workspace .chat-header,
   .workspace .message-list,
   .workspace .composer-area {
-    padding-inline: 12px;
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
   }
 
   .workspace .chat-header {
