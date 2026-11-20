@@ -45,6 +45,9 @@ export async function verify(token: string, kind: "access" | "refresh") {
   }
 }
 export async function authenticate(request: Request) {
+  return (await authenticateSession(request)).user;
+}
+export async function authenticateSession(request: Request) {
   const token =
     request.headers.get("authorization")?.replace(/^Bearer /, "") ??
     cookie(request, cookieName);
@@ -59,7 +62,7 @@ export async function authenticate(request: Request) {
   const user =
     session && (await users.findOne({ _id: session.userId, isActive: true }));
   if (!user) throw new HttpError(401, "Please sign in");
-  return user;
+  return { user, sessionId: new ObjectId(p.sid) };
 }
 async function sign(
   userId: ObjectId,

@@ -2,6 +2,7 @@ import { registerSchema, loginSchema } from "@chat/contracts";
 import { Elysia, t } from "elysia";
 import {
   authenticate,
+  authenticateSession,
   cookie,
   cookies,
   createSession,
@@ -24,6 +25,8 @@ import { presence } from "./realtime";
 import * as s from "./schemas";
 import { beginUpload, putChunk, finishUpload, cancelUpload, downloadFile } from "./files";
 import { sendVoice, getVoice } from "./voice";
+import { logError } from "./log";
+import { pushStatus, removePushSubscriptions, savePushSubscription } from "./push";
 // Match registration's Argon2id settings so unknown accounts still pay the same verification cost.
 const dummyHash = "$argon2id$v=19$m=65536,t=3,p=1$YBNZE/PUJD9smgJDoiTDTe0FC+g7GccJnfLZCEXG1FE$4e06IrUBA4MmUxP807ucB7ngtuvWw7k5SWlzdejjhao";
 let activePasswordOperations = 0;
@@ -86,8 +89,10 @@ export function createRoutes(prefix = "/api/v1") {
       },
     )
     .post("/auth/logout", async ({ request, set }) => {
-      const user = await authenticate(request);
+      const { user, sessionId } = await authenticateSession(request);
       await revoke(user._id, request);
+      await removePushSubscriptions(user._id, sessionId)
+        .catch(error => logError("api.push", "logout", error));
       set.headers["set-cookie"] = cookies(null);
       return { ok: true };
     })
@@ -100,6 +105,28 @@ export function createRoutes(prefix = "/api/v1") {
     .get("/auth/me", async ({ request }) =>
       publicUser(await authenticate(request)),
     )
+    .get("/push", async ({ request }) => {
+      const { user, sessionId } = await authenticateSession(request);
+      return pushStatus(user._id, sessionId);
+    })
+    .post("/push", async ({ request, body }) => {
+      const { user, sessionId } = await authenticateSession(request);
+      await savePushSubscription(user._id, sessionId, body);
+      return { ok: true };
+    }, {
+      body: s.strictObject({
+        endpoint: t.String({ maxLength: 2048 }),
+        keys: s.strictObject({
+          p256dh: t.String({ pattern: "^[A-Za-z0-9_-]{87}$" }),
+          auth: t.String({ pattern: "^[A-Za-z0-9_-]{22}$" }),
+        }),
+      }),
+    })
+    .delete("/push", async ({ request }) => {
+      const { user, sessionId } = await authenticateSession(request);
+      await removePushSubscriptions(user._id, sessionId);
+      return { ok: true };
+    })
     .get("/users/me", async ({ request }) =>
       publicUser(await authenticate(request)),
     )

@@ -30,13 +30,13 @@ async function install() {
     @click="install"
   >
     <Download :size="16" aria-hidden="true" />
-    Install Gather
+    Install TOTO
   </button>
   <Teleport to="body">
-    <dialog ref="instructions" class="install-dialog" aria-label="Install Gather">
-      <h2>Install Gather</h2>
-      <p v-if="appleMobile">Open Gather in Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add.</p>
-      <p v-else>Open your browser menu and look for Install Gather or Add to Home Screen.</p>
+    <dialog ref="instructions" class="install-dialog" aria-label="Install TOTO">
+      <h2>Install TOTO</h2>
+      <p v-if="appleMobile">Open TOTO in Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add.</p>
+      <p v-else>Open your browser menu and look for Install TOTO or Add to Home Screen.</p>
       <form method="dialog">
         <button class="button button-dark button-small" autofocus>Done</button>
       </form>

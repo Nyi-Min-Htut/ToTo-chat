@@ -14,6 +14,7 @@ import {
 import { HttpError } from "./auth";
 import { contactRepository, objectId, requireMember } from "./repositories";
 import { presence } from "./realtime";
+import { notifyNewMessage } from "./push";
 export { objectId, requireMember } from "./repositories";
 export const serializeMessage = (m: StoredMessage) => ({
   id: m._id.toHexString(),
@@ -186,6 +187,9 @@ export async function sendMessage(
   const audience = thread.participants.map((p) => p.userId.toHexString());
   presence.broadcast(audience, { type: "message:new", message });
   presence.broadcast(audience, { type: "message.created", message });
+  const recipients = thread.participants.map(p => p.userId).filter(id => !id.equals(senderId));
+  void notifyNewMessage(recipients, message.conversationId)
+    .catch(error => logError("api.push", "dispatch", error));
   return message;
 }
 export async function history(

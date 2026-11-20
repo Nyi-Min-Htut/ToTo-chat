@@ -26,7 +26,10 @@ export async function sendVoice(request: Request, conversationId: ObjectId, send
       chunks.push(value);
     }
   } finally { reader.releaseLock(); }
-  const data = Buffer.concat(chunks);
+  const first = chunks[0];
+  const data = chunks.length === 1 && first
+    ? Buffer.from(first.buffer, first.byteOffset, first.byteLength)
+    : Buffer.concat(chunks, size);
   const mime = (request.headers.get('content-type') ?? '').split(';')[0]!.trim();
   if (!validVoice(data, mime)) throw new HttpError(400, 'Unsupported or invalid audio recording');
   const existing = await messages.findOne({ senderId, clientMessageId });
@@ -34,7 +37,7 @@ export async function sendVoice(request: Request, conversationId: ObjectId, send
     if (existing.createdAt <= messageCutoff()) throw new HttpError(410, 'Voice message expired');
     const key = existing.attachments[0]?.key;
     const clip = key?.startsWith('voice:') ? await clips.findOne({ _id: new ObjectId(key.slice(6)) }) : null;
-    if (!existing.conversationId.equals(conversationId) || !clip || clip.mime !== mime || !Buffer.from(clip.data.buffer).equals(data))
+    if (!existing.conversationId.equals(conversationId) || !clip || clip.mime !== mime || !data.equals(clip.data.value()))
       throw new HttpError(409, 'Message identifier already used');
     return sendMessage(conversationId, senderId, { content: existing.content, type: 'file', clientMessageId, attachments: existing.attachments }, true);
   }
@@ -59,7 +62,11 @@ export async function getVoice(messageId: ObjectId, userId: ObjectId) {
   if (!key?.startsWith('voice:')) throw new HttpError(404, 'Voice message not found');
   const clip = await clips.findOne({ _id: new ObjectId(key.slice(6)) });
   if (!clip) throw new HttpError(404, 'Recording not found');
-  return new Response(new Uint8Array(clip.data.buffer), { headers: {
+  const data = clip.data.value();
+  const body = data.buffer instanceof ArrayBuffer
+    ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    : new Uint8Array(data);
+  return new Response(body, { headers: {
     'Content-Type': clip.mime, 'Content-Length': String(clip.data.length()),
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     'Content-Disposition': 'inline; filename="voice-message"',

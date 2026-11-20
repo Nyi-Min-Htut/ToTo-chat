@@ -21,14 +21,14 @@ const demoSent = ref(false);
 const faqs = [
   {
     q: "How do I start a conversation?",
-    a: "Create your account, choose New conversation, and search for a friend by username. Select them and say hello. They’ll need a Gather account too.",
+    a: "Create your account, choose New conversation, and search for a friend by username. Select them and say hello. They’ll need a TOTO account too.",
   },
   {
     q: "Will my messages be here when I come back?",
     a: "Yes. Messages are saved before they’re sent to connected participants. When you return, your conversation history loads again. Failed, unsent drafts stay only in the open tab.",
   },
   {
-    q: "Can I use Gather in more than one tab?",
+    q: "Can I use TOTO in more than one tab?",
     a: "Yes. Your connected tabs receive new messages together. To try two different accounts, use separate browser profiles or a normal and private window.",
   },
   {
@@ -41,10 +41,10 @@ const faqs = [
   <div class="landing">
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-nav page-width">
-      <RouterLink to="/" class="wordmark" aria-label="Gather home"
+      <RouterLink to="/" class="wordmark" aria-label="TOTO home"
         ><span class="brand-symbol"
           ><MessageCircle :size="18" :stroke-width="2" /></span
-        >gather<span class="brand-period">.</span></RouterLink
+        >TOTO<span class="brand-period">.</span></RouterLink
       >
       <nav aria-label="Main navigation">
         <a href="#thoughtful">The little things</a
@@ -272,12 +272,12 @@ const faqs = [
     </main>
     <footer class="site-footer page-width">
       <RouterLink to="/" class="wordmark"
-        >gather<span class="brand-period">.</span></RouterLink
+        >TOTO<span class="brand-period">.</span></RouterLink
       ><span>A quieter place to keep in touch.</span>
       <div>
         <a href="/guide.html">The guide <ArrowUpRight :size="13" /></a
         ><RouterLink to="/app"
-          >Open Gather <ArrowUpRight :size="13"
+          >Open TOTO <ArrowUpRight :size="13"
         /></RouterLink>
       </div>
     </footer>

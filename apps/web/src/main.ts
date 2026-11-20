@@ -3,20 +3,20 @@ import { createPinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import App from "./App.vue";
-import LandingView from "./views/LandingView.vue";
+import "./install";
 import "./style.css";
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
       path: "/",
-      component: LandingView,
-      meta: { title: "Gather — A little closer." },
+      component: () => import("./views/LandingView.vue"),
+      meta: { title: "TOTO — A little closer." },
     },
     {
       path: "/app",
       component: () => import("./views/ChatView.vue"),
-      meta: { title: "Messages — Gather" },
+      meta: { title: "Messages — TOTO" },
     },
     { path: "/chat", redirect: "/app" },
     { path: "/:pathMatch(.*)*", redirect: "/" },
@@ -27,7 +27,7 @@ const router = createRouter({
   },
 });
 router.afterEach((to) => {
-  document.title = String(to.meta.title ?? "Gather");
+  document.title = String(to.meta.title ?? "TOTO");
 });
 createApp(App)
   .use(createPinia())

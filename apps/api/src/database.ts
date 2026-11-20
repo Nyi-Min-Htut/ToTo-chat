@@ -111,6 +111,8 @@ export async function connect() {
     messages.createIndex({ senderId: 1, clientMessageId: 1 }, { unique: true }),
     contacts.createIndex({ ownerId: 1, contactUserId: 1 }, { unique: true }),
     sessions.createIndex({ userId: 1 }),
+    db.collection("push_subscriptions").createIndex({ userId: 1, sessionId: 1 }),
+    db.collection("push_subscriptions").createIndex({ sessionId: 1 }, { unique: true }),
     sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }

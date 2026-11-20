@@ -1,4 +1,4 @@
-# Gather chat
+# TOTO chat
 
 Local real-time chat using Bun, Elysia, TypeScript, MongoDB Atlas's official driver, jose JWTs, and WebSockets. The existing Vue frontend remains available. MongoDB is the only database; no Docker or Redis is required.
 
@@ -332,3 +332,11 @@ Development allows the configured FRONTEND_URL plus localhost/127.0.0.1/[::1] al
 Failed WebSocket upgrades now verify the HTTP session and use the existing rotating refresh flow before retrying. Revoked/expired sessions return to sign-in; blocked origins stop automatic retries with an explanation. Online/visible events resume disconnected sockets, old socket callbacks are ignored, and retry uses backoff. Conversation peer profiles load in one batch rather than one query per row, and burst updates coalesce conversation-list refreshes. Route and tray transitions are shorter.
 
 `bun run test:realtime` starts an isolated real API and Vite proxy with in-memory database fixtures on temporary ports. It tests authenticated upgrade/ping, hostile-origin rejection, expired access/refresh recovery and batched profile lookup without accessing MongoDB or real accounts. `bun scripts/ui-smoke.ts` also tests abnormal-close refresh and stale-socket suppression using browser transport fixtures. These do not replace real Atlas/two-device integration testing.
+
+## Phone notifications
+
+Deploy the latest API and web builds to your HTTPS site. Generate one VAPID key pair with `bunx web-push generate-vapid-keys`. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (a `mailto:` contact address) on the API service, then restart it. Keep the same keys across deploys and store the private key in the server environment.
+
+On iPhone or iPad, add TOTO to the Home Screen from Safari and sign in from the Home Screen icon. On Android, open TOTO in Chrome or install it from the browser. In the conversation list, tap the bell beside the theme picker and allow notifications. Enable notifications separately on each device. Background delivery requires an active sign-in session.
+
+Lock the phone or leave TOTO, then send it a message from a different account. The system notification should open the conversation when tapped. Lock-screen and banner visibility follow the phone's notification settings.

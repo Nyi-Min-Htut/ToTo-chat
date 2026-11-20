@@ -107,7 +107,7 @@ func apiError(w http.ResponseWriter, status int, message string) {
 }
 
 func serveStatic(dist *os.Root, w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.giphy.com; manifest-src 'self'; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://api.giphy.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.giphy.com; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://api.giphy.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 	w.Header().Set("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

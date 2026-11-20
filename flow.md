@@ -1,4 +1,4 @@
-# Gather — exact user workflows and test guide
+# TOTO — exact user workflows and test guide
 
 > Open the introduction at **http://localhost:3000**, the chat at **http://localhost:3000/app**, and this styled guide at **http://localhost:3000/guide.html**. The standalone file is `apps/web/public/guide.html`.
 
@@ -75,7 +75,7 @@
 6. A conversation list row now shows the latest saved content (or “Message deleted”), with “You:” for your outgoing preview.
 7. An online peer shows an avatar dot and **Here now**. Remote typing shows **Typing…** in the header and animated dots above the composer.
 8. If you scroll away from the bottom and new messages arrive, a new-message button lets you jump down without forcibly scrolling your reading position.
-9. The sidebar guide icon opens `/guide.html`; the Gather wordmark returns to the introduction. The app remains at `/app`.
+9. The sidebar guide icon opens `/guide.html`; the TOTO wordmark returns to the introduction. The app remains at `/app`.
 
 
 **Not implemented:** password reset/change, email verification, username/email changes, account deletion, friend requests, removing members, leaving/deleting conversations, transferring group ownership, promoting admins, message forwarding/search, unread badges, per-message delivery/read tracking, voice/video calls, push notifications, end-to-end encryption, and persistent offline drafts/outgoing queue. Registration always creates a normal user; there is no admin management screen/API.

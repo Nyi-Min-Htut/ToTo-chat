@@ -1,7 +1,7 @@
 {
   "id": "/app",
-  "name": "Gather",
-  "short_name": "Gather",
+  "name": "TOTO",
+  "short_name": "TOTO",
   "description": "A real-time chat space for your everyday people.",
   "start_url": "/app",
   "scope": "/",

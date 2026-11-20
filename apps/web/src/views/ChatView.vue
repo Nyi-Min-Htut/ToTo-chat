@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, shallowRef, triggerRef, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
@@ -50,6 +50,7 @@ import {
   profileAvatars,
 } from "@chat/contracts";
 import { api, ApiError } from "../api";
+import { usePushNotifications } from "../push";
 import { usePreferences } from "../state";
 import AttachmentUploader from "../components/AttachmentUploader.vue";
 import MessageAttachment from "../components/MessageAttachment.vue";
@@ -176,6 +177,10 @@ async function saveAvatar(avatarUrl: string | null) {
 }
 
 const signedIn = computed(() => !!me.data.value);
+const {
+  configured: pushConfigured, needsInstall: pushNeedsInstall, ready: pushReady,
+  enabled: pushEnabled, busy: pushBusy, feedback: pushFeedback, toggle: togglePush,
+} = usePushNotifications(signedIn);
 const threads = useQuery({
   queryKey: ["conversations"],
   queryFn: () =>
@@ -194,7 +199,7 @@ const title = (thread: Thread) =>
     ? thread.name || "Group conversation"
     : thread.peer.username;
 const notification = ref<Message>();
-const unreadMessages = ref(new Map<string, Message>());
+const unreadMessages = ref(new Map<string, Pick<Message, "conversationId" | "createdAt">>());
 const unreadCounts = computed(() => {
   const counts = new Map<string, number>();
   for (const message of unreadMessages.value.values()) {
@@ -233,10 +238,10 @@ function closeDesktopAlerts() {
 }
 
 function showDesktopAlert(conversationId: string) {
-  if (!desktopEnabled.value || Notification.permission !== "granted") return;
+  if (pushConfigured.value || !desktopEnabled.value || Notification.permission !== "granted") return;
   try {
     desktopAlerts.get(conversationId)?.close();
-    const alert = new Notification("New message on Gather", {
+    const alert = new Notification("New message on TOTO", {
       icon: "/favicon.svg",
       tag: `gather-${conversationId}`,
     });
@@ -278,7 +283,8 @@ function notifyMessage(message: Message) {
   if (!isRetained(message)) return;
   if (!document.hidden && message.conversationId === activeId.value) return;
   if (unreadMessages.value.has(message.id)) return;
-  unreadMessages.value.set(message.id, message);
+  const { conversationId, createdAt } = message;
+  unreadMessages.value.set(message.id, { conversationId, createdAt });
   if (document.hidden) {
     backgroundMessages++;
     document.title = `(${backgroundMessages}) ${initialTabTitle}`;
@@ -304,9 +310,9 @@ const history = useQuery({
     ),
   enabled: computed(() => signedIn.value && !!activeId.value),
   staleTime: 10000,
-  gcTime: 60_000,
+  gcTime: 15_000,
 });
-const older = ref<ChatMessage[]>([]);
+const older = shallowRef<ChatMessage[]>([]);
 const olderCursor = ref<string | null>();
 const loadingOlder = ref(false);
 const pending = ref<ChatMessage[]>([]);
@@ -316,31 +322,29 @@ function isRetained(message: { createdAt: string }) {
 }
 function updateRetentionCutoff() {
   retentionCutoff.value = Date.now() - MESSAGE_RETENTION_MS;
+  if (older.value.some(message => !isRetained(message))) {
+    older.value = older.value.filter(isRetained);
+  }
   for (const [id, message] of unreadMessages.value) {
     if (!isRetained(message)) unreadMessages.value.delete(id);
   }
+  if (notification.value && !isRetained(notification.value)) notification.value = undefined;
   if ((editing.value && !isRetained(editing.value)) || (replying.value && !isRetained(replying.value))) cancelContext();
   if (deleteTarget.value && !isRetained(deleteTarget.value)) {
     deleteTarget.value = undefined;
     deleteDialog.value?.close();
   }
 }
-const retentionTimer = window.setInterval(updateRetentionCutoff, 1000);
 const displayed = computed(() => {
-  const saved = [...older.value, ...(history.data.value?.items ?? [])];
-  const savedIds = new Set(saved.map((m) => m.clientMessageId));
-  return [
-    ...new Map(
-      [
-        ...saved,
-        ...pending.value.filter(
-          (m) =>
-            m.conversationId === activeId.value &&
-            !savedIds.has(m.clientMessageId),
-        ),
-      ].map((m) => [m.clientMessageId, m]),
-    ).values(),
-  ].filter(isRetained).sort((a, b) => a.sequence - b.sequence);
+  const messages = new Map<string, ChatMessage>();
+  for (const message of older.value) messages.set(message.clientMessageId, message);
+  for (const message of history.data.value?.items ?? []) messages.set(message.clientMessageId, message);
+  for (const message of pending.value) {
+    if (message.conversationId === activeId.value && !messages.has(message.clientMessageId)) {
+      messages.set(message.clientMessageId, message);
+    }
+  }
+  return Array.from(messages.values()).filter(isRetained).sort((a, b) => a.sequence - b.sequence);
 });
 const groups = computed(() => {
   const result: { date: string; messages: ChatMessage[] }[] = [];
@@ -593,7 +597,10 @@ function mergeMessage(message: ChatMessage) {
   );
   if (message.conversationId === activeId.value) {
     const index = older.value.findIndex((m) => m.id === message.id);
-    if (index !== -1) older.value[index] = message;
+    if (index !== -1) {
+      older.value[index] = message;
+      triggerRef(older);
+    }
   }
 }
 async function transmit(message: ChatMessage) {
@@ -986,11 +993,32 @@ function resumeConnection() {
   connect();
 }
 function offlineConnection() { preferences.connection = "Offline"; clearTimeout(reconnect); socket?.close(); }
+watchEffect((onCleanup) => {
+  let next = Infinity;
+  const cutoff = retentionCutoff.value;
+  function consider(createdAt: string) {
+    const timestamp = Date.parse(createdAt);
+    if (timestamp > cutoff) next = Math.min(next, timestamp + MESSAGE_RETENTION_MS);
+  }
+
+  for (const message of displayed.value) consider(message.createdAt);
+  for (const message of unreadMessages.value.values()) consider(message.createdAt);
+  for (const thread of threads.data.value ?? []) {
+    if (thread.lastMessage) consider(thread.lastMessage.createdAt ?? thread.updatedAt);
+  }
+  if (notification.value) consider(notification.value.createdAt);
+  if (editing.value) consider(editing.value.createdAt);
+  if (replying.value) consider(replying.value.createdAt);
+  if (deleteTarget.value) consider(deleteTarget.value.createdAt);
+  if (Number.isFinite(next)) {
+    const timer = window.setTimeout(updateRetentionCutoff, Math.min(2_147_483_647, Math.max(0, next - Date.now())));
+    onCleanup(() => window.clearTimeout(timer));
+  }
+});
 window.addEventListener("online", resumeConnection);
 window.addEventListener("offline", offlineConnection);
 document.addEventListener("visibilitychange", resumeConnection);
 onUnmounted(() => {
-  window.clearInterval(retentionTimer);
   disconnect();
   window.removeEventListener("online", resumeConnection);
   window.removeEventListener("offline", offlineConnection);
@@ -1007,7 +1035,7 @@ onUnmounted(() => {
     <header class="auth-nav">
       <RouterLink to="/" class="wordmark"
         ><span class="brand-symbol"><MessageCircle :size="18" /></span
-        >gather<span class="brand-period">.</span></RouterLink
+        >TOTO<span class="brand-period">.</span></RouterLink
       ><a href="/guide.html" class="quiet-link"
         >A little guidance <ArrowUpRight :size="15"
       /></a>
@@ -1150,7 +1178,7 @@ onUnmounted(() => {
       <header class="sidebar-brand">
         <RouterLink to="/" class="wordmark"
           ><span class="brand-symbol"><MessageCircle :size="17" /></span
-          >gather<span class="brand-period">.</span></RouterLink
+          >TOTO<span class="brand-period">.</span></RouterLink
         ><a
           href="/guide.html"
           class="icon-button"
@@ -1284,16 +1312,16 @@ onUnmounted(() => {
       <div class="list-preferences">
         <ThemePicker />
         <button
-          v-if="desktopSupported"
+          v-if="pushConfigured || desktopSupported"
           type="button"
           class="icon-button"
-          aria-label="Desktop notifications"
-          :title="desktopEnabled ? 'Turn off desktop notifications' : 'Turn on desktop notifications'"
-          :aria-pressed="desktopEnabled"
-          :disabled="requestingPermission"
-          @click="toggleDesktopNotifications"
+          aria-label="Device notifications"
+          :title="(pushConfigured ? pushEnabled : desktopEnabled) ? 'Turn off device notifications' : 'Turn on device notifications'"
+          :aria-pressed="pushConfigured ? pushEnabled : desktopEnabled"
+          :disabled="pushConfigured ? pushBusy || (!pushReady && !pushNeedsInstall) : requestingPermission"
+          @click="pushConfigured ? togglePush() : toggleDesktopNotifications()"
         >
-          <Bell v-if="desktopEnabled" :size="17" />
+          <Bell v-if="pushConfigured ? pushEnabled : desktopEnabled" :size="17" />
           <BellOff v-else :size="17" />
         </button>
         <button
@@ -1306,7 +1334,7 @@ onUnmounted(() => {
           <Sparkles :size="17" />
         </button>
       </div>
-      <p v-if="desktopStatus" class="desktop-notification-status" role="status">{{ desktopStatus }}</p>
+      <p v-if="pushFeedback || desktopStatus" class="desktop-notification-status" role="status">{{ pushFeedback || desktopStatus }}</p>
       <footer class="list-footer">
         <button type="button" class="profile-avatar-button" aria-label="Change profile picture" @click="openAvatarPicker">
           <ProfileAvatar class="self-avatar" :name="me.data.value?.username ?? ''" :url="me.data.value?.avatarUrl" />
@@ -1704,7 +1732,7 @@ onUnmounted(() => {
       <h2 id="new-conversation-title">
         A familiar name.<br />A fresh conversation.
       </h2>
-      <p>Find someone by their username. They’ll need a Gather account too.</p>
+      <p>Find someone by their username. They’ll need a TOTO account too.</p>
       <form class="search-box modal-search" @submit.prevent="findUsers">
         <Search :size="17" /><input
           ref="searchInput"
