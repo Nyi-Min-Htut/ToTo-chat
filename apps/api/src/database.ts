@@ -9,9 +9,10 @@ export const mongo = new MongoClient(config.MONGODB_URI, {
     tlsAllowInvalidCertificates: false,
     tlsAllowInvalidHostnames: false,
   } : { maxPoolSize: 20 }),
-  serverSelectionTimeoutMS: 10000,
-  connectTimeoutMS: 10000,
-  socketTimeoutMS: 15000,
+  // Local Atlas TLS handshakes can take longer on slower networks.
+  serverSelectionTimeoutMS: config.NODE_ENV === "development" ? 45_000 : 10_000,
+  connectTimeoutMS: config.NODE_ENV === "development" ? 30_000 : 10_000,
+  socketTimeoutMS: config.NODE_ENV === "development" ? 30_000 : 15_000,
 });
 export const db = mongo.db(config.MONGODB_DATABASE);
 export interface Account {
@@ -48,6 +49,7 @@ export interface Thread {
   lastMessage?: {
     messageId: ObjectId;
     content: string;
+    sealedContent?: string;
     senderId: ObjectId;
     createdAt: Date;
   };
@@ -67,6 +69,7 @@ export interface StoredMessage {
   senderId: ObjectId;
   type: "text" | "image" | "file" | "system";
   content: string;
+  sealedContent?: string;
   sticker?: Sticker | null;
   reactions?: { userId: ObjectId; emoji: string }[];
   attachments: Attachment[];
@@ -93,26 +96,33 @@ export const contacts = db.collection<Contact>("contacts");
 export const messageCutoff = () => new Date(Date.now() - MESSAGE_RETENTION_MS);
 export async function connect() {
   await mongo.connect();
-  await Promise.all([
-    conversations.createIndex({ createdBy: 1 }, { name: "unique_device_vault", unique: true, partialFilterExpression: { type: "vault" } }),
-    db.collection("file_uploads").createIndex({ ownerId: 1, clientMessageId: 1 }, { unique: true }),
-    db.collection("file_chunks").createIndex({ uploadId: 1, index: 1 }, { unique: true }),
-    users.createIndex({ email: 1 }, { unique: true }),
-    users.createIndex({ username: 1 }, { unique: true }),
-    conversations.createIndex({ "participants.userId": 1 }),
-    conversations.createIndex(
-      { participantKey: 1 },
-      { unique: true, partialFilterExpression: { type: "direct" } },
-    ),
-    messages.createIndex({ conversationId: 1, createdAt: -1, _id: -1 }),
-    messages.createIndex({ createdAt: 1 }),
-    conversations.createIndex({ "lastMessage.createdAt": 1 }, { sparse: true }),
-    messages.createIndex({ senderId: 1 }),
-    messages.createIndex({ senderId: 1, clientMessageId: 1 }, { unique: true }),
-    contacts.createIndex({ ownerId: 1, contactUserId: 1 }, { unique: true }),
-    sessions.createIndex({ userId: 1 }),
-    db.collection("push_subscriptions").createIndex({ userId: 1, sessionId: 1 }),
-    db.collection("push_subscriptions").createIndex({ sessionId: 1 }, { unique: true }),
-    sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+  // Batch each collection's indexes and reuse the connection between commands.
+  // Opening many Atlas connections at startup can overwhelm slower TLS links.
+  await conversations.createIndexes([
+    { key: { createdBy: 1 }, name: "unique_device_vault", unique: true, partialFilterExpression: { type: "vault" } },
+    { key: { "participants.userId": 1 } },
+    { key: { participantKey: 1 }, unique: true, partialFilterExpression: { type: "direct" } },
+    { key: { "lastMessage.createdAt": 1 }, sparse: true },
   ]);
+  await messages.createIndexes([
+    { key: { conversationId: 1, createdAt: -1, _id: -1 } },
+    { key: { createdAt: 1 } },
+    { key: { senderId: 1 } },
+    { key: { senderId: 1, clientMessageId: 1 }, unique: true },
+  ]);
+  await users.createIndexes([
+    { key: { email: 1 }, unique: true },
+    { key: { username: 1 }, unique: true },
+  ]);
+  await sessions.createIndexes([
+    { key: { userId: 1 } },
+    { key: { expiresAt: 1 }, expireAfterSeconds: 0 },
+  ]);
+  await db.collection("push_subscriptions").createIndexes([
+    { key: { userId: 1, sessionId: 1 } },
+    { key: { sessionId: 1 }, unique: true },
+  ]);
+  await db.collection("file_uploads").createIndex({ ownerId: 1, clientMessageId: 1 }, { unique: true });
+  await db.collection("file_chunks").createIndex({ uploadId: 1, index: 1 }, { unique: true });
+  await contacts.createIndex({ ownerId: 1, contactUserId: 1 }, { unique: true });
 }

@@ -1,44 +1,37 @@
-import { z } from "zod";
+import { z } from "zod/mini";
 import { stickerIds } from "./stickers";
 export * from "./stickers";
 export * from "./avatars";
-export const MESSAGE_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
+export const MESSAGE_RETENTION_MS = 24 * 60 * 60 * 1000;
 export const stickerSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("gather"), id: z.enum(stickerIds) }),
-  z.object({ provider: z.literal("giphy"), id: z.string().regex(/^[a-zA-Z0-9]{1,80}$/) }),
+  z.object({ provider: z.literal("giphy"), id: z.string().check(z.regex(/^[a-zA-Z0-9]{1,80}$/)) }),
 ]);
 export type Sticker = z.infer<typeof stickerSchema>;
-const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
-const username = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .min(3)
-  .max(30)
-  .regex(/^[a-z0-9_]+$/);
-const identifier = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .refine(
-    (value) =>
-      email.safeParse(value).success || username.safeParse(value).success,
+const email = z.pipe(z.string().check(z.trim(), z.toLowerCase()), z.email().check(z.maxLength(254)));
+const username = z.string().check(z.trim(), z.toLowerCase(), z.minLength(3), z.maxLength(30), z.regex(/^[a-z0-9_]+$/));
+const identifier = z.string().check(
+  z.trim(),
+  z.toLowerCase(),
+  z.refine(
+    (value) => email.safeParse(value).success || username.safeParse(value).success,
     "Enter a valid username or email address",
-  );
+  ),
+);
 export const registerSchema = z.strictObject({
   email,
   username,
-  password: z.string().min(12).max(128),
-  displayName: z.string().trim().min(1).max(80).optional(),
+  password: z.string().check(z.minLength(12), z.maxLength(128)),
+  displayName: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(80))),
 });
-const password = z.string().min(1).max(128);
-export const loginSchema = z
-  .union([
+const password = z.string().check(z.minLength(1), z.maxLength(128));
+export const loginSchema = z.pipe(
+  z.union([
     z.strictObject({ identifier, password }),
     z.strictObject({ username, password }),
     z.strictObject({ email, password }),
-  ])
-  .transform((input) => ({
+  ]),
+  z.transform((input) => ({
     identifier:
       "identifier" in input
         ? input.identifier
@@ -46,62 +39,61 @@ export const loginSchema = z
           ? input.username
           : input.email,
     password: input.password,
-  }));
+  })),
+);
 export const messageSchema = z.object({
-  text: z.string().trim().min(1).max(4000),
+  text: z.string().check(z.trim(), z.minLength(1), z.maxLength(4000)),
   clientMessageId: z.uuid(),
 });
 export const directSchema = z.object({
-  userId: z.string().regex(/^[a-f\d]{24}$/i),
+  userId: z.string().check(z.regex(/^[a-f\d]{24}$/i)),
 });
-const objectId = z.string().regex(/^[a-f\d]{24}$/i);
+const objectId = z.string().check(z.regex(/^[a-f\d]{24}$/i));
 const date = z.iso.datetime();
 export const userResponseSchema = z.object({
   id: objectId,
-  username: z.string().min(1),
-  email: z.email().optional(),
-  displayName: z.string().optional(),
-  avatarUrl: z.string().nullable().optional(),
-  bio: z.string().nullable().optional(),
-  role: z.enum(["user", "admin"]).optional(),
-  createdAt: date.optional(),
+  username: z.string().check(z.minLength(1)),
+  email: z.optional(z.email()),
+  displayName: z.optional(z.string()),
+  avatarUrl: z.nullish(z.string()),
+  bio: z.nullish(z.string()),
+  role: z.optional(z.enum(["user", "admin"])),
+  createdAt: z.optional(date),
 });
-export const authResponseSchema = userResponseSchema.extend({
-  accessToken: z.string().min(1),
-  refreshToken: z.string().min(1),
+export const browserAuthResponseSchema = z.object({ user: userResponseSchema });
+export const authResponseSchema = z.extend(userResponseSchema, {
+  accessToken: z.string().check(z.minLength(1)),
+  refreshToken: z.string().check(z.minLength(1)),
   user: userResponseSchema,
 });
 export const conversationResponseSchema = z.object({
   id: objectId,
   type: z.enum(["direct", "group", "vault"]),
-  name: z.string().nullable().optional(),
+  name: z.nullish(z.string()),
   peer: userResponseSchema,
   updatedAt: date,
-  lastMessage: z
-    .object({ content: z.string(), senderId: objectId, createdAt: date.optional() })
-    .nullable()
-    .optional(),
-  participants: z.array(z.object({ userId: objectId })).optional(),
+  lastMessage: z.nullish(z.object({ content: z.string(), senderId: objectId, createdAt: z.optional(date) })),
+  participants: z.optional(z.array(z.object({ userId: objectId }))),
 });
 export const messageResponseSchema = z.object({
   id: objectId,
   conversationId: objectId,
   senderId: objectId,
   text: z.string(),
-  content: z.string().optional(),
-  sticker: stickerSchema.nullable().optional(),
-  reactions: z.array(z.object({ userId: objectId, emoji: z.string() })).optional(),
-  attachments: z.array(z.object({ key: z.string(), name: z.string(), mimeType: z.string(), size: z.number() })).optional(),
+  content: z.optional(z.string()),
+  sticker: z.nullish(stickerSchema),
+  reactions: z.optional(z.array(z.object({ userId: objectId, emoji: z.string() }))),
+  attachments: z.optional(z.array(z.object({ key: z.string(), name: z.string(), mimeType: z.string(), size: z.number() }))),
   clientMessageId: z.uuid(),
-  sequence: z.number().int().positive(),
+  sequence: z.int().check(z.positive()),
   createdAt: date,
-  editedAt: date.nullable().optional(),
-  deletedAt: date.nullable().optional(),
-  replyTo: objectId.nullable().optional(),
+  editedAt: z.nullish(date),
+  deletedAt: z.nullish(date),
+  replyTo: z.nullish(objectId),
 });
 export const historyResponseSchema = z.object({
   items: z.array(messageResponseSchema),
-  nextCursor: z.string().nullable(),
+  nextCursor: z.nullable(z.string()),
   hasMore: z.boolean(),
 });
 export const userListResponseSchema = z.array(userResponseSchema);
@@ -115,11 +107,11 @@ export type ServerEvent =
   | { type: "message.created"; message: Message }
   | { type: "ready"; onlineUserIds?: string[] };
 
-export type ResponseSchema<T> = z.ZodType<T>;
+export type ResponseSchema<T> = Pick<z.ZodMiniType<T>, "safeParse">;
 export const serverEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("ready"),
-    onlineUserIds: z.array(objectId).optional(),
+    onlineUserIds: z.optional(z.array(objectId)),
   }),
   ...(
     [
@@ -154,5 +146,5 @@ export const serverEventSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-export const uploadResponseSchema = z.object({ id: objectId, chunkSize: z.number().int().positive(), received: z.array(z.number().int().nonnegative()), status: z.enum(["uploading", "sealing", "sent"]) });
+export const uploadResponseSchema = z.object({ id: objectId, chunkSize: z.int().check(z.positive()), received: z.array(z.int().check(z.nonnegative())), status: z.enum(["uploading", "sealing", "sent"]) });
 export type UploadSession = z.infer<typeof uploadResponseSchema>;

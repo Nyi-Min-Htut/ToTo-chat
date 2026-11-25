@@ -25,6 +25,9 @@ export function createApiClient(
   async function request(path: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
+    if (["/auth/login", "/auth/register", "/auth/refresh"].includes(path)) {
+      headers.set("X-Session-Mode", "cookie");
+    }
     if (init.body !== undefined && !headers.has("Content-Type"))
       headers.set("Content-Type", "application/json");
     try {
@@ -101,8 +104,8 @@ export function createApiClient(
       return (
         !!body &&
         typeof body === "object" &&
-        "accessToken" in body &&
-        typeof body.accessToken === "string"
+        (("ok" in body && body.ok === true) ||
+          ("accessToken" in body && typeof body.accessToken === "string"))
       );
     } catch {
       return false;

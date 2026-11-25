@@ -24,11 +24,14 @@ const peer = { ...account, _id: new ObjectId(), username: 'peer' };
 const threads = Array.from({ length: 50 }, () => ({ _id: new ObjectId(), type: 'direct', name: null, avatarUrl: null, participants: [account, peer].map(user => ({ userId: user._id, joinedAt: new Date(), lastReadAt: null })), createdBy: account._id, createdAt: new Date(), updatedAt: new Date() }));
 const cursor = { sort() { return this; }, limit() { return this; }, toArray: async () => threads };
 mock.module('../apps/api/src/database', () => ({
-  db: { collection: () => ({}), command: async () => ({ ok: 1 }) },
+  db: { collection: () => ({ deleteOne: async () => ({ deletedCount: 0 }) }), command: async () => ({ ok: 1 }) },
   messageCutoff: () => new Date(Date.now() - MESSAGE_RETENTION_MS),
   users: { findOne: async () => account, find: () => { peerLookups++; return { toArray: async () => [peer] }; } },
   sessions: {
     insertOne: async (value: any) => { session = value; },
+    updateOne: async (query: any, update: any) => {
+      if (session?._id.equals(query._id)) Object.assign(session, update.$set);
+    },
     findOne: async (query: any) => session && session._id.equals(query._id) && !session.revokedAt ? session : null,
     findOneAndUpdate: async (query: any, update: any) => {
       if (query.refreshTokenHash !== session?.refreshTokenHash) return null;
@@ -100,8 +103,32 @@ try {
   assert(rejected, 'expired access cookie rejects upgrade');
   const response = await fetch(`${web}/api/auth/refresh`, { method: 'POST', headers: { Origin: origin, Cookie: `${refreshCookie}=${tokens.refreshToken}`, 'Content-Type': 'application/json' }, body: '{}' });
   assert(response.ok, 'rotating refresh works on the web origin');
-  const renewed = await response.json() as { accessToken: string };
-  assert((await ready(renewed.accessToken)).readyState === WebSocket.OPEN, 'renewed cookie restores WebSocket connection');
+  const renewal = await response.json() as { ok?: boolean; accessToken?: string; refreshToken?: string };
+  assert(renewal.ok && !renewal.accessToken && !renewal.refreshToken, 'cookie refresh keeps tokens out of the response body');
+  const renewed = response.headers.getSetCookie().find(value => value.startsWith(cookieName + '='))?.split(';')[0]?.slice(cookieName.length + 1);
+  assert(renewed, 'refresh sends a new access cookie');
+  const restored = await ready(renewed!);
+  assert(restored.readyState === WebSocket.OPEN, 'renewed cookie restores WebSocket connection');
+  const cookie = `${cookieName}=${renewed}`;
+  const denied = await fetch(`${web}/api/auth/logout`, {
+    method: 'POST', headers: { Cookie: cookie, 'X-Session-Mode': 'cookie' },
+  });
+  assert(denied.status === 403, 'browser mutation without a trusted origin is rejected');
+  const closeCode = new Promise<number>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Revoked socket stayed open')), 3000);
+    restored.onclose = event => { clearTimeout(timer); resolve(event.code); };
+  });
+  const logout = await fetch(`${web}/api/auth/logout`, {
+    method: 'POST', headers: { Origin: origin, Cookie: cookie, 'X-Session-Mode': 'cookie' },
+  });
+  assert(logout.ok && await closeCode === 1008, 'logout immediately closes live sockets for the session');
+  const { sealText, openText } = await import('../apps/api/src/private-storage');
+  const sealedContent = sealText('private message', 'message:chat-a:msg-a:sender-a');
+  assert(openText({ content: '', sealedContent }, 'message:chat-a:msg-a:sender-a') === 'private message', 'private storage round trips plaintext');
+  let rejectsSwap = false;
+  try { openText({ content: '', sealedContent }, 'message:chat-b:msg-a:sender-a'); }
+  catch { rejectsSwap = true; }
+  assert(rejectsSwap, 'encrypted message rejects replay into another chat');
 } finally {
   for (const socket of sockets) socket.close();
   child?.kill();

@@ -147,9 +147,14 @@ export function cookies(
 }
 const origins = allowedOrigins(config.FRONTEND_URL, config.NODE_ENV === "development");
 export const isAllowedOrigin = (origin: string) => origins.has(origin);
+export function browserSession(request: Request) {
+  return request.headers.has("sec-fetch-site") || request.headers.get("x-session-mode") === "cookie";
+}
 export function requireOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (origin ? !isAllowedOrigin(origin) : request.headers.get("sec-fetch-site") === "cross-site")
+  const crossSite = request.headers.get("sec-fetch-site") === "cross-site";
+  const browserWrite = browserSession(request) && !["GET", "HEAD", "OPTIONS"].includes(request.method);
+  if (origin ? !isAllowedOrigin(origin) : crossSite || browserWrite)
     throw new HttpError(403, "Invalid origin");
 }
 export function requireSocketOrigin(request: Request) {

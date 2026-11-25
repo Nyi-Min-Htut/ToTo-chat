@@ -3,6 +3,7 @@ import { Elysia, t } from "elysia";
 import {
   authenticate,
   authenticateSession,
+  browserSession,
   cookie,
   cookies,
   createSession,
@@ -40,23 +41,26 @@ async function withPasswordBudget<T>(operation: () => Promise<T>): Promise<T> {
     activePasswordOperations--;
   }
 }
-export function createRoutes(prefix = "/api/v1") {
+export function createRoutes(
+  prefix = "/api/v1",
+  closeSessions?: (userId: string, sessionId?: string) => void,
+) {
   return new Elysia({ prefix, normalize: false })
     .post(
       "/auth/register",
-      async ({ body, set }) => {
+      async ({ request, body, set }) => {
         const input = registerSchema.parse(body);
         const user = await withPasswordBudget(() => userRepository.register(input));
         const tokens = await createSession(user._id);
         set.headers["set-cookie"] = cookies(tokens);
         set.status = 201;
-        return { ...publicUser(user), ...tokens, user: publicUser(user) };
+        return { ...publicUser(user), ...(browserSession(request) ? {} : tokens), user: publicUser(user) };
       },
       { body: s.register, transform: s.normalizeIdentity },
     )
     .post(
       "/auth/login",
-      async ({ body, set }) => {
+      async ({ request, body, set }) => {
         const input = loginSchema.parse(body);
         const user = await userRepository.byIdentity(input.identifier);
         const valid = await withPasswordBudget(() => Bun.password.verify(
@@ -67,7 +71,7 @@ export function createRoutes(prefix = "/api/v1") {
           throw new HttpError(401, "Invalid username, email, or password");
         const tokens = await createSession(user._id);
         set.headers["set-cookie"] = cookies(tokens);
-        return { ...publicUser(user), ...tokens, user: publicUser(user) };
+        return { ...publicUser(user), ...(browserSession(request) ? {} : tokens), user: publicUser(user) };
       },
       { body: s.login, transform: s.normalizeIdentity },
     )
@@ -78,7 +82,7 @@ export function createRoutes(prefix = "/api/v1") {
         if (!token) throw new HttpError(401, "Refresh token required");
         const tokens = await rotate(token);
         set.headers["set-cookie"] = cookies(tokens);
-        return tokens;
+        return browserSession(request) || !body?.refreshToken ? { ok: true } : tokens;
       },
       {
         body: t.Optional(
@@ -91,6 +95,7 @@ export function createRoutes(prefix = "/api/v1") {
     .post("/auth/logout", async ({ request, set }) => {
       const { user, sessionId } = await authenticateSession(request);
       await revoke(user._id, request);
+      closeSessions?.(user._id.toHexString(), sessionId.toHexString());
       await removePushSubscriptions(user._id, sessionId)
         .catch(error => logError("api.push", "logout", error));
       set.headers["set-cookie"] = cookies(null);
@@ -99,6 +104,7 @@ export function createRoutes(prefix = "/api/v1") {
     .post("/auth/logout-all", async ({ request, set }) => {
       const user = await authenticate(request);
       await revoke(user._id);
+      closeSessions?.(user._id.toHexString());
       set.headers["set-cookie"] = cookies(null);
       return { ok: true };
     })

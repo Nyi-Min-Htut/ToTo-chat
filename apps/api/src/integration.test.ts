@@ -24,7 +24,7 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     "integration-refresh-secret-at-least-32-characters";
   process.env.NODE_ENV = "test";
   process.env.FRONTEND_URL = "http://localhost:3000";
-  const { connect, db, mongo, messages, users, sessions } =
+  const { connect, db, mongo, messages, conversations, users, sessions } =
     await import("./database");
   const { createApp } = await import("./app");
   await connect();
@@ -176,7 +176,8 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
       headers: { cookie: cookieHeader },
     });
     expect(refreshed.status).toBe(200);
-    expect((await refreshed.json()).accessToken).toBeTruthy();
+    expect(await refreshed.json()).toEqual({ ok: true });
+    expect(refreshed.headers.getSetCookie()).toHaveLength(2);
     const malformed = await fetch(base + "/api/v1/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -261,6 +262,13 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     );
     expect(sent.status).toBe(201);
     messageId = sent.data.id;
+    const { ObjectId } = await import("mongodb");
+    const stored = await messages.findOne({ _id: new ObjectId(messageId) });
+    expect(stored?.content).toBe("");
+    expect(stored?.sealedContent).toBeTruthy();
+    const savedThread = await conversations.findOne({ _id: new ObjectId(thread) });
+    expect(savedThread?.lastMessage?.content).toBe("");
+    expect(savedThread?.lastMessage?.sealedContent).toBeTruthy();
     const retry = await api(
       `/conversations/${thread}/messages`,
       "POST",
@@ -723,6 +731,10 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     expect(response.status).toBe(200);
     const saved = messageResponseSchema.parse(await response.json());
     expect(saved.attachments?.[0]?.key).toStartWith("voice:");
+    const { ObjectId } = await import("mongodb");
+    const stored = await db.collection("voice_clips").findOne({ _id: new ObjectId(saved.attachments![0]!.key.slice(6)) });
+    expect(stored?.encrypted).toBe(true);
+    expect(Buffer.from(stored?.data.value()).equals(Buffer.from(data))).toBe(false);
     const retried = messageResponseSchema.parse(await (await upload(alice.accessToken)).json());
     expect(retried.id).toBe(saved.id);
     const download = (token?: string) => fetch(`${base}/api/messages/${saved.id}/voice`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });

@@ -9,7 +9,6 @@ import {
   Layers,
   Radio,
   ChevronDown,
-  Plus,
   BookOpen,
 } from "lucide-vue-next";
 import MotionScene from "../components/MotionScene.vue";
@@ -19,22 +18,10 @@ import ThemePicker from "../components/ThemePicker.vue";
 import InstallButton from "../components/InstallButton.vue";
 const demoSent = ref(false);
 const faqs = [
-  {
-    q: "How do I start a conversation?",
-    a: "Create your account, choose New conversation, and search for a friend by username. Select them and say hello. They’ll need a TOTO account too.",
-  },
-  {
-    q: "Will my messages be here when I come back?",
-    a: "Yes. Messages are saved before they’re sent to connected participants. When you return, your conversation history loads again. Failed, unsent drafts stay only in the open tab.",
-  },
-  {
-    q: "Can I use TOTO in more than one tab?",
-    a: "Yes. Your connected tabs receive new messages together. To try two different accounts, use separate browser profiles or a normal and private window.",
-  },
-  {
-    q: "What is available today?",
-    a: "The app offers direct text chat, username search, earlier message history, replies, edits and deletes, live typing and presence, voice notes, automatic sticker suggestions, message reactions, emoji suggestions, and four color themes with light or dark mode. Additional backend APIs are explained in the guide. Photos, videos, and files can be shared in chats or your private My devices space. Calls are not available.",
-  },
+  { q: "Who can open a direct chat?", a: "TOTO checks that your account is one of the two participants before serving their messages." },
+  { q: "When do messages disappear?", a: "Chat history and attachments expire 24 hours after sending. Downloads and screenshots can still be kept by the recipient." },
+  { q: "How are messages protected?", a: "HTTPS protects messages in transit. New messages are encrypted in storage, and the TOTO server can decrypt them." },
+  { q: "How do I use moods?", a: "Choose Mood at the top of a chat to play a three-second effect on your screen." },
 ];
 </script>
 <template>
@@ -48,7 +35,7 @@ const faqs = [
       >
       <nav aria-label="Main navigation">
         <a href="#thoughtful">The little things</a
-        ><a href="/guide.html">How it works <ArrowUpRight :size="13" /></a>
+        ><a href="/guide.html">Guide <ArrowUpRight :size="13" /></a>
       </nav>
       <div class="nav-actions">
         <ThemePicker />
@@ -63,19 +50,13 @@ const faqs = [
     <main id="main">
       <section class="hero page-width">
         <div class="hero-copy">
-          <div class="eyebrow">
-            <span class="tiny-line"></span> A SPACE FOR YOUR PEOPLE
-          </div>
-          <h1>A little hello.<br />A lot of <em>connection.</em></h1>
-          <p>
-            Good conversations don’t need much.<br class="desktop-break" />
-            Just your people, a little space, and a place to begin.
-          </p>
+          <h1>Chat one to one.<br /><em>Messages expire in 24 hours.</em></h1>
+          <p>Send texts, photos, and voice notes to people you know.</p>
           <div class="hero-actions">
             <RouterLink to="/app?mode=register" class="button button-dark"
-              >Find your people <ArrowUpRight :size="18" /></RouterLink
+              >Start chatting <ArrowUpRight :size="18" /></RouterLink
             ><a href="/guide.html" class="quiet-link"
-              >Take a look around <ArrowRight :size="16"
+              >Read the guide <ArrowRight :size="16"
             /></a>
           </div>
           <div class="hero-install"><InstallButton /></div>
@@ -139,7 +120,7 @@ const faqs = [
             <span class="note-check"><Check :size="14" /></span>
             <div>
               Right where you left off.<small
-                >Your conversations, kept close.</small
+                >History from the last 24 hours.</small
               >
             </div>
           </div>
@@ -156,57 +137,22 @@ const faqs = [
         /></a>
       </div>
       <section id="thoughtful" class="thoughtful page-width">
-        <div class="section-heading">
-          <span class="eyebrow">NOTHING IN THE WAY</span>
-          <h2>
-            Everything a conversation needs.<br /><em
-              >Room to breathe included.</em
-            >
-          </h2>
-          <p>
-            A considered space for everyday connection.<br />Simple where it
-            should be. Thoughtful where it matters.
-          </p>
-        </div>
+        <div class="section-heading"><h2>Chat privacy</h2></div>
         <div class="feature-grid">
           <article>
-            <span class="feature-icon"
-              ><Radio :size="22" :stroke-width="1.4" /></span
-            ><span class="feature-number">01 / IN THE MOMENT</span>
-            <h3>A reply away.</h3>
-            <p>
-              Messages arrive as they happen. When your people are connected,
-              the conversation keeps moving.
-            </p>
-            <div class="feature-foot">
-              <span class="status-dot"></span> Live conversations
-            </div>
+            <span class="feature-icon"><MessageCircle :size="22" :stroke-width="1.4" /></span>
+            <h3>Two participants</h3>
+            <p>Only the two signed-in participants can open a direct chat.</p>
           </article>
           <article>
-            <span class="feature-icon"
-              ><Layers :size="22" :stroke-width="1.4" /></span
-            ><span class="feature-number">02 / ALWAYS FAMILIAR</span>
-            <h3>Pick up where you left off.</h3>
-            <p>
-              Your saved history comes with you. Reopen a conversation, find an
-              earlier message, and carry on.
-            </p>
-            <div class="feature-foot">
-              <Check :size="13" /> Saved before it’s shared
-            </div>
+            <span class="feature-icon"><Layers :size="22" :stroke-width="1.4" /></span>
+            <h3>24-hour history</h3>
+            <p>Messages and attachments expire 24 hours after you send them.</p>
           </article>
           <article>
-            <span class="feature-icon"
-              ><MessageCircle :size="22" :stroke-width="1.4" /></span
-            ><span class="feature-number">03 / JUST ENOUGH</span>
-            <h3>A quieter kind of chat.</h3>
-            <p>
-              A clean list. A familiar name. A little hello. Everything is
-              designed to make the next step feel natural.
-            </p>
-            <div class="feature-foot">
-              <Plus :size="13" /> Less to learn, more to say
-            </div>
+            <span class="feature-icon"><Radio :size="22" :stroke-width="1.4" /></span>
+            <h3>Encrypted storage</h3>
+            <p>New message text, voice notes, and file contents are encrypted in storage. The server holds the key.</p>
           </article>
         </div>
       </section>

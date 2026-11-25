@@ -1,30 +1,22 @@
-import { z } from "zod";
+import { z } from "zod/mini";
 import { ConfigurationError } from "./log";
 
 const configSchema = z.object({
-  FILE_ENCRYPTION_KEY: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
-  SERVE_WEB: z.enum(["true", "false"]).default("false"),
-  VAPID_PUBLIC_KEY: z.string().regex(/^[A-Za-z0-9_-]{87}$/).optional(),
-  VAPID_PRIVATE_KEY: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
-  VAPID_SUBJECT: z.string().regex(/^mailto:[^\s@]+@[^\s@]+$/).optional(),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  HOST: z.string().default("0.0.0.0"),
-  FRONTEND_URL: z.url().default("http://localhost:3000"),
-  MONGODB_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\//),
-  MONGODB_DATABASE: z.string().default("chat_application"),
-  JWT_ACCESS_SECRET: z.string().min(32),
-  JWT_REFRESH_SECRET: z.string().min(32),
-  JWT_ACCESS_EXPIRES_IN: z
-    .string()
-    .regex(/^[1-9]\d*[smhd]$/)
-    .default("15m"),
-  JWT_REFRESH_EXPIRES_IN: z
-    .string()
-    .regex(/^[1-9]\d*[smhd]$/)
-    .default("7d"),
-  NODE_ENV: z
-    .enum(["development", "test", "production"])
-    .default("development"),
+  FILE_ENCRYPTION_KEY: z.optional(z.string().check(z.regex(/^[a-fA-F0-9]{64}$/))),
+  SERVE_WEB: z._default(z.enum(["true", "false"]), "false"),
+  VAPID_PUBLIC_KEY: z.optional(z.string().check(z.regex(/^[A-Za-z0-9_-]{87}$/))),
+  VAPID_PRIVATE_KEY: z.optional(z.string().check(z.regex(/^[A-Za-z0-9_-]{43}$/))),
+  VAPID_SUBJECT: z.optional(z.string().check(z.regex(/^mailto:[^\s@]+@[^\s@]+$/))),
+  PORT: z._default(z.pipe(z.coerce.number(), z.int().check(z.gte(1), z.lte(65535))), 3001),
+  HOST: z._default(z.string(), "0.0.0.0"),
+  FRONTEND_URL: z._default(z.url(), "http://localhost:3000"),
+  MONGODB_URI: z.string().check(z.regex(/^mongodb(?:\+srv)?:\/\//)),
+  MONGODB_DATABASE: z._default(z.string(), "chat_application"),
+  JWT_ACCESS_SECRET: z.string().check(z.minLength(32)),
+  JWT_REFRESH_SECRET: z.string().check(z.minLength(32)),
+  JWT_ACCESS_EXPIRES_IN: z._default(z.string().check(z.regex(/^[1-9]\d*[smhd]$/)), "15m"),
+  JWT_REFRESH_EXPIRES_IN: z._default(z.string().check(z.regex(/^[1-9]\d*[smhd]$/)), "7d"),
+  NODE_ENV: z._default(z.enum(["development", "test", "production"]), "development"),
 });
 const parsed = configSchema.safeParse(process.env);
 if (!parsed.success) {

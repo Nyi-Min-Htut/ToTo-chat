@@ -1,4 +1,4 @@
-import { startupDiagnostic } from "./errors";
+import { databaseUnavailable, startupDiagnostic } from "./errors";
 import { ConfigurationError, logError } from "./log";
 let database: typeof import("./database") | undefined;
 try {
@@ -12,15 +12,31 @@ try {
         new URL("../../web/dist", import.meta.url),
       )
     : undefined;
+  if (config.NODE_ENV === "development") {
+    console.log("Connecting to MongoDB. Wait for the Chat API listening message before signing in.");
+  }
   await connect();
   const app = createApp(serveStatic).listen({ hostname: config.HOST, port: config.PORT });
   console.log(`${serveStatic ? "Chat web and API" : "Chat API"} listening on port ${config.PORT}`);
   let stopping = false;
   let purge: Promise<void> | undefined;
+  async function purgeWithRetry() {
+    try {
+      await purgeExpiredMessages();
+    } catch (error) {
+      if (!databaseUnavailable(error)) throw error;
+      await Bun.sleep(2_000);
+      if (!stopping) await purgeExpiredMessages();
+    }
+  }
   function runRetention() {
     if (stopping || purge) return;
-    purge = purgeExpiredMessages()
-      .catch((error) => logError("api.messaging", "retention.purge", error))
+    purge = purgeWithRetry()
+      .catch((error) => logError("api.messaging", "retention.purge", error, {
+        diagnostic: databaseUnavailable(error)
+          ? "MongoDB was unreachable on retry. Expired messages remain unavailable. Cleanup will run again on the next scheduled pass."
+          : undefined,
+      }))
       .finally(() => { purge = undefined; });
   }
   runRetention();

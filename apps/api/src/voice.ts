@@ -2,10 +2,16 @@ import { Binary, ObjectId } from 'mongodb';
 import { db, messages, messageCutoff } from './database';
 import { HttpError } from './auth';
 import { requireMember, contactRepository } from './repositories';
-import { sendMessage } from './messaging';
+import { openPrivate, sealPrivate } from './private-storage';
+import { messageText, sendMessage } from './messaging';
 import { validVoice, MAX_VOICE_BYTES } from './voice-validation';
 import { rateLimit } from './realtime';
-const clips = db.collection<{ _id: ObjectId; data: Binary; mime: string }>('voice_clips');
+type Clip = { _id: ObjectId; data: Binary; mime: string; encrypted?: true };
+const clips = db.collection<Clip>('voice_clips');
+function clipData(clip: Clip) {
+  const data = clip.data.value();
+  return clip.encrypted ? openPrivate(data, `voice:${clip._id}:${clip.mime}`) : data;
+}
 export async function sendVoice(request: Request, conversationId: ObjectId, senderId: ObjectId, clientMessageId: string) {
   const thread = await requireMember(conversationId, senderId);
   await contactRepository.checkBlocked(senderId, thread.participants.map(p => p.userId).filter(id => !id.equals(senderId)));
@@ -37,12 +43,12 @@ export async function sendVoice(request: Request, conversationId: ObjectId, send
     if (existing.createdAt <= messageCutoff()) throw new HttpError(410, 'Voice message expired');
     const key = existing.attachments[0]?.key;
     const clip = key?.startsWith('voice:') ? await clips.findOne({ _id: new ObjectId(key.slice(6)) }) : null;
-    if (!existing.conversationId.equals(conversationId) || !clip || clip.mime !== mime || !data.equals(clip.data.value()))
+    if (!existing.conversationId.equals(conversationId) || !clip || clip.mime !== mime || !data.equals(clipData(clip)))
       throw new HttpError(409, 'Message identifier already used');
-    return sendMessage(conversationId, senderId, { content: existing.content, type: 'file', clientMessageId, attachments: existing.attachments }, true);
+    return sendMessage(conversationId, senderId, { content: messageText(existing), type: 'file', clientMessageId, attachments: existing.attachments }, true);
   }
   const id = new ObjectId();
-  await clips.insertOne({ _id: id, data: new Binary(data), mime });
+  await clips.insertOne({ _id: id, data: new Binary(sealPrivate(data, `voice:${id}:${mime}`)), mime, encrypted: true });
   try {
     return await sendMessage(conversationId, senderId, {
       content: 'Voice message', type: 'file', clientMessageId,
@@ -62,12 +68,12 @@ export async function getVoice(messageId: ObjectId, userId: ObjectId) {
   if (!key?.startsWith('voice:')) throw new HttpError(404, 'Voice message not found');
   const clip = await clips.findOne({ _id: new ObjectId(key.slice(6)) });
   if (!clip) throw new HttpError(404, 'Recording not found');
-  const data = clip.data.value();
+  const data = clipData(clip);
   const body = data.buffer instanceof ArrayBuffer
     ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
     : new Uint8Array(data);
   return new Response(body, { headers: {
-    'Content-Type': clip.mime, 'Content-Length': String(clip.data.length()),
+    'Content-Type': clip.mime, 'Content-Length': String(data.byteLength),
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     'Content-Disposition': 'inline; filename="voice-message"',
     'Cross-Origin-Resource-Policy': 'same-origin',

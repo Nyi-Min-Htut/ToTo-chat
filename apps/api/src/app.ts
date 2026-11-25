@@ -1,10 +1,10 @@
 import type { ElysiaWS } from "elysia/ws";
 import type { Static } from "elysia";
-import { ZodError } from "zod";
+import { $ZodError } from "zod/v4/core";
 import { logError } from "./log";
 import { databaseUnavailable } from "./errors";
 import { Elysia } from "elysia";
-import { authenticate, HttpError, requireOrigin, requireSocketOrigin, isAllowedOrigin } from "./auth";
+import { authenticate, authenticateSession, HttpError, requireOrigin, requireSocketOrigin, isAllowedOrigin } from "./auth";
 import { config } from "./config";
 import { db } from "./database";
 import { createRoutes } from "./routes";
@@ -22,9 +22,16 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
     {
       disconnect: () => boolean;
       userId: string;
+      sessionId: string;
+      close: () => void;
       timer: ReturnType<typeof setInterval>;
     }
   >();
+  function closeSessions(userId: string, sessionId?: string) {
+    for (const socket of sockets.values()) {
+      if (socket.userId === userId && (!sessionId || socket.sessionId === sessionId)) socket.close();
+    }
+  }
   const socketOptions = {
     body: socketEvent,
     maxPayloadLength: 20000,
@@ -44,7 +51,7 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
     },
     async open(ws: ElysiaWS<{ request: Request }>) {
       try {
-        const user = await authenticate(ws.data.request);
+        const { user, sessionId } = await authenticateSession(ws.data.request);
         const userId = user._id.toHexString();
         const connection = presence.connect(userId, (event) => ws.send(event));
         const timer = setInterval(async () => {
@@ -59,6 +66,8 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
         sockets.set(ws.id, {
           disconnect: connection.disconnect,
           userId,
+          sessionId: sessionId.toHexString(),
+          close: () => ws.close(1008, "Session revoked"),
           timer,
         });
         const audience = await conversationRepository.audience(user._id);
@@ -181,7 +190,7 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
         set.headers["access-control-allow-methods"] =
           "GET,POST,PATCH,DELETE,OPTIONS";
         set.headers["access-control-allow-headers"] =
-          "Content-Type,Authorization,X-Chunk-Sha256,Range";
+          "Content-Type,Authorization,X-Chunk-Sha256,X-Session-Mode,Range";
         set.status = 204;
         return "";
       }
@@ -204,7 +213,7 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
               ? 409
               : code === "VALIDATION" ||
                   code === "PARSE" ||
-                  error instanceof ZodError
+                  error instanceof $ZodError
                 ? 400
                 : code === "NOT_FOUND"
                   ? 404
@@ -241,8 +250,8 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
       await db.command({ ping: 1 });
       return { ok: true };
     })
-    .use(createRoutes())
-    .use(createRoutes("/api"))
+    .use(createRoutes("/api/v1", closeSessions))
+    .use(createRoutes("/api", closeSessions))
     .ws("/ws", socketOptions)
     .ws("/api/ws", socketOptions)
     .onStop(() => {

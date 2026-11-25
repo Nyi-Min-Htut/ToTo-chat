@@ -1,3 +1,4 @@
+import { openText } from "./private-storage";
 import { ObjectId } from "mongodb";
 import { legoAvatars } from "@chat/contracts/avatars";
 import {
@@ -163,7 +164,7 @@ export async function serializeThread(t: Thread, me: ObjectId, peers?: ReadonlyM
     createdBy: t.createdBy.toHexString(),
     lastMessage: t.lastMessage && t.lastMessage.createdAt > messageCutoff()
       ? {
-          ...t.lastMessage,
+          content: openText(t.lastMessage, `preview:${t._id}:${t.lastMessage.messageId}:${t.lastMessage.senderId}`),
           messageId: t.lastMessage.messageId.toHexString(),
           senderId: t.lastMessage.senderId.toHexString(),
           createdAt: t.lastMessage.createdAt.toISOString(),

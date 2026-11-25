@@ -14,25 +14,30 @@ import {
 import { HttpError } from "./auth";
 import { contactRepository, objectId, requireMember } from "./repositories";
 import { presence } from "./realtime";
+import { openText, sealText } from "./private-storage";
 import { notifyNewMessage } from "./push";
 export { objectId, requireMember } from "./repositories";
-export const serializeMessage = (m: StoredMessage) => ({
-  id: m._id.toHexString(),
-  conversationId: m.conversationId.toHexString(),
-  senderId: m.senderId.toHexString(),
-  type: m.type,
-  content: m.deletedAt ? "" : m.content,
-  text: m.deletedAt ? "" : m.content,
-  attachments: m.deletedAt ? [] : m.attachments,
-  sticker: m.deletedAt ? null : m.sticker ?? null,
-  reactions: m.deletedAt ? [] : (m.reactions ?? []).map(r => ({ userId: r.userId.toHexString(), emoji: r.emoji })),
-  replyTo: m.replyTo?.toHexString() ?? null,
-  editedAt: m.editedAt?.toISOString() ?? null,
-  deletedAt: m.deletedAt?.toISOString() ?? null,
-  clientMessageId: m.clientMessageId,
-  sequence: m.sequence,
-  createdAt: m.createdAt.toISOString(),
-});
+export const messageText = (message: StoredMessage) => openText(message, `message:${message.conversationId}:${message._id}:${message.senderId}`);
+export const serializeMessage = (m: StoredMessage) => {
+  const content = m.deletedAt ? "" : messageText(m);
+  return {
+    id: m._id.toHexString(),
+    conversationId: m.conversationId.toHexString(),
+    senderId: m.senderId.toHexString(),
+    type: m.type,
+    content,
+    text: content,
+    attachments: m.deletedAt ? [] : m.attachments,
+    sticker: m.deletedAt ? null : m.sticker ?? null,
+    reactions: m.deletedAt ? [] : (m.reactions ?? []).map(r => ({ userId: r.userId.toHexString(), emoji: r.emoji })),
+    replyTo: m.replyTo?.toHexString() ?? null,
+    editedAt: m.editedAt?.toISOString() ?? null,
+    deletedAt: m.deletedAt?.toISOString() ?? null,
+    clientMessageId: m.clientMessageId,
+    sequence: m.sequence,
+    createdAt: m.createdAt.toISOString(),
+  };
+};
 export interface SendInput {
   content?: string;
   text?: string;
@@ -104,7 +109,7 @@ export async function sendMessage(
     throw new HttpError(400, "Message must contain 1–4000 characters");
   const same = (m: StoredMessage) =>
     m.conversationId.equals(conversationId) &&
-    m.content === content &&
+    messageText(m) === content &&
     m.type === (input.type ?? "text") &&
     JSON.stringify(m.sticker ?? null) === JSON.stringify(sticker ?? null) &&
     JSON.stringify(m.attachments) === JSON.stringify(input.attachments ?? []) &&
@@ -143,7 +148,7 @@ export async function sendMessage(
           $inc: { sequence: 1 },
           $set: {
             updatedAt: now,
-            lastMessage: { messageId, content: content.slice(0, 160), senderId, createdAt: now },
+            lastMessage: { messageId, content: "", sealedContent: sealText(content.slice(0, 160), `preview:${conversationId}:${messageId}:${senderId}`), senderId, createdAt: now },
           },
         },
         { session, returnDocument: "after", projection: { sequence: 1 } },
@@ -154,7 +159,8 @@ export async function sendMessage(
         conversationId,
         senderId,
         type: input.type ?? "text",
-        content,
+        content: "",
+        sealedContent: sealText(content, `message:${conversationId}:${messageId}:${senderId}`),
         attachments: input.attachments ?? [],
         sticker: sticker ?? null,
         reactions: [],
@@ -251,36 +257,54 @@ export async function changeMessage(
   const m = await messages.findOne({ _id: id, createdAt: { $gt: messageCutoff() } });
   if (!m) throw new HttpError(404, "Message not found");
   const thread = await requireMember(m.conversationId, user._id);
-  if (!m.senderId.equals(user._id) && user.role !== "admin")
+  if (!m.senderId.equals(user._id))
     throw new HttpError(403, "You do not own this message");
   if (m.deletedAt) throw new HttpError(409, "Message already deleted");
   if (m.sticker && content !== undefined) throw new HttpError(400, "Stickers cannot be edited");
   const now = new Date();
-  const result = await messages.findOneAndUpdate(
-    { _id: id, deletedAt: null, createdAt: { $gt: messageCutoff() } },
-    {
-      $set:
-        content === undefined
-          ? { deletedAt: now, content: "", attachments: [], sticker: null, reactions: [] }
-          : { content: content.trim(), editedAt: now },
-    },
-    { returnDocument: "after" },
-  );
-  if (!result) throw new HttpError(409, "Message already deleted");
-  await conversations.updateOne(
-    { _id: m.conversationId, "lastMessage.messageId": id },
-    {
-      $set: {
-        "lastMessage.content":
-          content === undefined ? "" : content.trim().slice(0, 160),
-        updatedAt: now,
-      },
-    },
-  );
+  const text = content?.trim();
+  if (text !== undefined && (!text || text.length > 4000))
+    throw new HttpError(400, "Message must contain 1–4000 characters");
+  const session = mongo.startSession();
+  let result: StoredMessage | undefined;
+  try {
+    await session.withTransaction(async () => {
+      const update = text === undefined
+        ? { $set: { deletedAt: now, content: "", sticker: null, reactions: [] }, $unset: { sealedContent: "" as const } }
+        : { $set: { content: "", sealedContent: sealText(text, `message:${m.conversationId}:${id}:${m.senderId}`), editedAt: now } };
+      const changed = await messages.findOneAndUpdate(
+        { _id: id, senderId: user._id, deletedAt: null, createdAt: { $gt: messageCutoff() } },
+        update,
+        { session, returnDocument: "after" },
+      );
+      if (!changed) throw new HttpError(409, "Message already deleted");
+      await conversations.updateOne(
+        { _id: m.conversationId, "lastMessage.messageId": id },
+        {
+          $set: {
+            "lastMessage.content": "",
+            updatedAt: now,
+            ...(text === undefined ? {} : {
+              "lastMessage.sealedContent": sealText(text.slice(0, 160), `preview:${m.conversationId}:${id}:${m.senderId}`),
+            }),
+          },
+          ...(text === undefined ? { $unset: { "lastMessage.sealedContent": "" } } : {}),
+        },
+        { session },
+      );
+      result = changed;
+    });
+  } finally {
+    await session.endSession();
+  }
+  if (!result) throw Error("Message update failed");
   if (content === undefined) {
-    for (const attachment of m.attachments) {
-      try { await removeMessageAttachment(attachment); }
-      catch (error) { logError("api.messaging", "attachment.cleanup", error); }
+    try {
+      for (const attachment of m.attachments) await removeMessageAttachment(attachment);
+      if (m.attachments.length) await messages.updateOne({ _id: id }, { $set: { attachments: [] } });
+    } catch (error) {
+      // Keep the references for the retention job if storage cleanup fails.
+      logError("api.messaging", "attachment.cleanup", error);
     }
   }
   const message = serializeMessage(result);

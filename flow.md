@@ -4,6 +4,10 @@
 
 > This guide describes the current code. **Browser** means a user can click/type in the existing app. **API** means the backend works, but the app has no dedicated controls for it yet. API instructions below run in your browser's developer console while signed in.
 
+**Quick start:** Sign in, choose **New conversation**, and search by username. Tap the smile on a message to react. Choose **Mood** at the top of the messages list or chat for a three-second effect on your screen.
+
+**Privacy:** TOTO checks membership on every chat request. Only the two participants can access a direct chat through the app. HTTPS protects data in transit. New message text, previews, voice notes, and uploaded file contents are encrypted in storage. The server holds the decryption key. Browser tokens stay in HttpOnly cookies, and signing out closes the session’s live connections.
+
 ## Contents
 
 1. [Feature map](#1-feature-map)
@@ -78,7 +82,7 @@
 9. The sidebar guide icon opens `/guide.html`; the TOTO wordmark returns to the introduction. The app remains at `/app`.
 
 
-**Not implemented:** password reset/change, email verification, username/email changes, account deletion, friend requests, removing members, leaving/deleting conversations, transferring group ownership, promoting admins, message forwarding/search, unread badges, per-message delivery/read tracking, voice/video calls, push notifications, end-to-end encryption, and persistent offline drafts/outgoing queue. Registration always creates a normal user; there is no admin management screen/API.
+**Not implemented:** password reset/change, email verification, username/email changes, account deletion, friend requests, removing members, leaving/deleting conversations, transferring group ownership, promoting admins, message forwarding/search, per-message delivery/read tracking, voice/video calls, end-to-end encryption, and persistent offline drafts/outgoing queue. Registration always creates a normal user; there is no admin management screen/API.
 
 ## 2. Start the application
 
@@ -244,11 +248,11 @@ On a narrow window, the conversation list and active chat occupy separate views.
 1. Click the exit icon (**Sign out**) in the sidebar footer (on narrow screens, return to the list first).
 2. The server revokes the current session, cookies are cleared in that browser, local pending state is cleared, and the page reloads to sign-in.
 3. Saved conversations/messages remain.
-4. Other independently logged-in sessions remain signed in. Tabs sharing the revoked session lose authentication on their next operation or socket check; their visual screen may not change immediately.
+4. Other independently logged-in sessions remain signed in. The server closes live connections that share the revoked session.
 
 ### My devices and attachments
 
-Messages and attachments disappear 72 hours after sending. This applies to every conversation, including My devices and older messages. Downloaded copies stay on your device.
+Messages and attachments expire **24 hours after sending**, including in My devices. The server removes expired content during its next cleanup pass. People can keep downloads or screenshots.
 
 Choose **My devices**, then sign into the same account at the same server URL on a second device. Send a file on the phone and find it in that private conversation on the laptop. Tap the download icon to save it; the app does not silently write to disk. The laptop hosting the server must remain awake/reachable.
 
@@ -463,7 +467,7 @@ await chatRequest('/messages/' + original.id, 'PATCH', {
 });
 ```
 
-Only the sender can edit, except an already authorized admin who is also a conversation member. There is no ordinary-user admin role switch. Content follows the 1–4,000 character rule. Response has `editedAt`, and peers' sockets receive `message:updated`. The UI consumes that event and updates the bubble live, including an edited label. There is no edit-history API or edit time window.
+Only the sender can edit or delete their message. Content follows the 1–4,000 character rule. Response has `editedAt`, and peers' sockets receive `message:updated`. The UI consumes that event and updates the bubble live, including an edited label. There is no edit-history API or edit time window.
 
 ### Delete
 
@@ -592,7 +596,7 @@ window.refreshResponse = await fetch('/api/v1/auth/refresh', {
 console.log(refreshResponse.status); // 200 if valid
 ```
 
-Cookies are updated automatically. Each refresh token is single-use and only its hash is stored. Independent simultaneous refresh attempts using the same old token can cause one to fail; serialize refresh requests. Do not log token response bodies or store tokens in localStorage.
+Cookies are updated automatically. Each refresh token is single-use and only its hash is stored. Independent simultaneous refresh attempts using the same old token can cause one to fail; serialize refresh requests. Browser refresh returns only an acknowledgment and updates HttpOnly cookies.
 
 ### Sign out every device
 
@@ -610,7 +614,7 @@ All your sessions are revoked. Other devices lose authorization on their next pr
 | Unauthenticated private request | 401 |
 | Someone else's conversation ID | 404 to avoid disclosing membership/details |
 | Malformed ID/body/cursor | 400 |
-| Edit/delete another user's message | 403, except authorized admin member |
+| Edit/delete another user's message | 403 |
 | Rename/add participants as a noncreator | 403 |
 | Send while block applies | 403 |
 | Duplicate email/username or conflicting retry UUID | 409 |
@@ -620,7 +624,7 @@ All your sessions are revoked. Other devices lose authorization on their next pr
 
 Current limits: HTTP 300 requests/minute per actual connection IP; auth login/register/refresh share an additional 30/minute per IP; WebSocket events 120/minute per user. These counters and presence are in memory and reset with the server. Users behind the same IP share HTTP/auth limits. History ≤100/page; conversation/contact listings ≤100; user search ≤20; groups ≤100 participants. Repeated quick testing can hit these limits: wait about a minute.
 
-Messages are permanently stored by default. A live broadcast occurs after the send transaction commits; no socket delivery guarantee or durable event replay exists. Refresh history to recover missed saved messages. MongoDB credentials never belong in frontend code. Cookies are HttpOnly, SameSite=Lax; production cookies also require HTTPS. Only the configured frontend Origin is permitted for browser requests.
+History is available for 24 hours. Refresh chat to recover messages missed while offline. Keep MongoDB credentials and the storage key on the server. Browser cookies are HttpOnly and SameSite=Lax. Production also requires HTTPS and restricts browser writes to the configured origin.
 
 ## 15. Complete acceptance checklist
 

@@ -34,7 +34,7 @@ import {
   registerSchema,
   loginSchema,
   userResponseSchema,
-  authResponseSchema,
+  browserAuthResponseSchema,
   userListResponseSchema,
   conversationResponseSchema,
   conversationListResponseSchema,
@@ -57,6 +57,7 @@ import MessageAttachment from "../components/MessageAttachment.vue";
 import MessageSticker from "../components/MessageSticker.vue";
 import ProfileAvatar from "../components/ProfileAvatar.vue";
 import InstallButton from "../components/InstallButton.vue";
+import MoodPicker from "../components/MoodPicker.vue";
 import ThemePicker from "../components/ThemePicker.vue";
 import VoiceRecorder from "../components/VoiceRecorder.vue";
 import VoicePlayer from "../components/VoicePlayer.vue";
@@ -84,22 +85,41 @@ const emojiOpen = ref(false);
 const stickersOpen = ref(false);
 const stickerSending = ref(false);
 const reactionTarget = ref("");
-const reacting = ref(new Set<string>());
+const reacting = ref(new Map<string, string | null>());
 function reactionGroups(message: Message) {
-  return reactionEmoji.map(emoji => ({ emoji, count: message.reactions?.filter(r => r.emoji === emoji).length ?? 0,
-    mine: message.reactions?.some(r => r.emoji === emoji && r.userId === me.data.value?.id) ?? false,
+  const userId = me.data.value?.id;
+  const saved = message.reactions ?? [];
+  const own = reacting.value.has(message.id)
+    ? reacting.value.get(message.id)
+    : saved.find(reaction => reaction.userId === userId)?.emoji;
+  const counts = new Map<string, number>();
+  for (const reaction of saved) {
+    if (reaction.userId !== userId) counts.set(reaction.emoji, (counts.get(reaction.emoji) ?? 0) + 1);
+  }
+  return reactionEmoji.map(emoji => ({
+    emoji,
+    count: (counts.get(emoji) ?? 0) + Number(own === emoji),
+    mine: own === emoji,
   })).filter(item => item.count);
 }
 async function react(message: Message, emoji: string) {
   if (reacting.value.has(message.id)) return;
-  reacting.value = new Set([...reacting.value, message.id]);
-  const own = message.reactions?.find(r => r.userId === me.data.value?.id);
+  const own = message.reactions?.find(reaction => reaction.userId === me.data.value?.id);
+  const next = own?.emoji === emoji ? null : emoji;
+  reacting.value.set(message.id, next);
+  reactionTarget.value = "";
   try {
-    const result = await api(`/messages/${message.id}/reaction`, { method: "POST", body: JSON.stringify({ emoji: own?.emoji === emoji ? null : emoji }) }, messageResponseSchema);
-    mergeMessage(result);
-    reactionTarget.value = "";
-  } catch (cause) { error.value = (cause as Error).message; }
-  finally { reacting.value = new Set([...reacting.value].filter(id => id !== message.id)); }
+    const result = await api(
+      `/messages/${message.id}/reaction`,
+      { method: "POST", body: JSON.stringify({ emoji: next }) },
+      messageResponseSchema,
+    );
+    mergeMessage(result, true);
+  } catch (cause) {
+    if (activeId.value === message.conversationId) error.value = (cause as Error).message;
+  } finally {
+    reacting.value.delete(message.id);
+  }
 }
 async function sendSticker(sticker: Sticker) {
   if (!me.data.value || !activeId.value || stickerSending.value || editing.value) return;
@@ -325,6 +345,25 @@ function updateRetentionCutoff() {
   if (older.value.some(message => !isRetained(message))) {
     older.value = older.value.filter(isRetained);
   }
+  if (pending.value.some(message => !isRetained(message))) {
+    pending.value = pending.value.filter(isRetained);
+  }
+  const queryKey = ["messages", activeId.value];
+  const page = client.getQueryData<Page>(queryKey);
+  if (page?.items.some(message => !isRetained(message))) {
+    client.setQueryData<Page>(queryKey, {
+      ...page,
+      items: page.items.filter(isRetained),
+    });
+  }
+  const list = client.getQueryData<Thread[]>(["conversations"]);
+  const previewExpired = (thread: Thread) => thread.lastMessage &&
+    !isRetained({ createdAt: thread.lastMessage.createdAt ?? thread.updatedAt });
+  if (list?.some(previewExpired)) {
+    client.setQueryData<Thread[]>(["conversations"], list.map(thread =>
+      previewExpired(thread) ? { ...thread, lastMessage: null } : thread,
+    ));
+  }
   for (const [id, message] of unreadMessages.value) {
     if (!isRetained(message)) unreadMessages.value.delete(id);
   }
@@ -468,7 +507,7 @@ async function submitAuth() {
         method: "POST",
         body: JSON.stringify(validated.data),
       },
-      authResponseSchema,
+      browserAuthResponseSchema,
     );
     password.value = "";
     client.setQueryData(["me"], result.user);
@@ -587,9 +626,15 @@ function nearBottom() {
       130
   );
 }
-function mergeMessage(message: ChatMessage) {
+function mergeMessage(message: ChatMessage, reactionsOnly = false) {
   client.setQueryData<Page>(["messages", message.conversationId], (current) =>
-    current
+    current && reactionsOnly
+      ? { ...current, items: current.items.map(item =>
+          item.id === message.id && !item.deletedAt
+            ? { ...item, reactions: message.reactions }
+            : item,
+        ) }
+      : current
       ? {
           ...current,
           items: [
@@ -601,8 +646,11 @@ function mergeMessage(message: ChatMessage) {
   );
   if (message.conversationId === activeId.value) {
     const index = older.value.findIndex((m) => m.id === message.id);
-    if (index !== -1) {
-      older.value[index] = message;
+    const previous = older.value[index];
+    if (previous) {
+      older.value[index] = reactionsOnly
+        ? { ...previous, reactions: previous.deletedAt ? [] : message.reactions }
+        : message;
       triggerRef(older);
     }
   }
@@ -1006,6 +1054,7 @@ watchEffect((onCleanup) => {
   }
 
   for (const message of displayed.value) consider(message.createdAt);
+  for (const message of pending.value) consider(message.createdAt);
   for (const message of unreadMessages.value.values()) consider(message.createdAt);
   for (const thread of threads.data.value ?? []) {
     if (thread.lastMessage) consider(thread.lastMessage.createdAt ?? thread.updatedAt);
@@ -1182,8 +1231,9 @@ onUnmounted(() => {
       <header class="sidebar-brand">
         <RouterLink to="/" class="wordmark"
           ><span class="brand-symbol"><MessageCircle :size="17" /></span
-          >TOTO<span class="brand-period">.</span></RouterLink
-        ><a
+          >TOTO<span class="brand-period">.</span></RouterLink>
+        <MoodPicker v-if="!active" />
+        <a
           href="/guide.html"
           class="icon-button"
           title="Read the guide"
@@ -1378,6 +1428,7 @@ onUnmounted(() => {
               ><template v-else>A little hello goes a long way</template></span
             >
           </div>
+          <MoodPicker :key="active.id" />
         </header>
         <div
           v-if="preferences.connection !== 'Connected'"
@@ -1397,7 +1448,7 @@ onUnmounted(() => {
             aria-label="Message history"
             @scroll="onScroll"
           >
-            <p class="retention-note">Messages and attachments disappear after 3 days.</p>
+            <p class="retention-note">Messages and attachments disappear after 24 hours.</p>
             <button
               v-if="hasOlder"
               class="load-older"

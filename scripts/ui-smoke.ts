@@ -20,7 +20,7 @@ const messages: any[] = [];
 const expiredMessage = {
   id: 'aaaaaaaaaaaaaaaaaaaaaaaa', conversationId: threadId, senderId: peer.id,
   text: 'Expired history fixture', sequence: 1, clientMessageId: crypto.randomUUID(),
-  createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
+  createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
 };
 let forceExpiredSession = false;
 let refreshCalls = 0;
@@ -93,6 +93,7 @@ socket.onmessage = async event => {
       const id = url.pathname.split('/').at(-2);
       const saved = messages.find(item => item.id === id);
       const { emoji } = JSON.parse(request.postData);
+      await Bun.sleep(700);
       saved.reactions = emoji ? [{ userId: user.id, emoji }] : [];
       body = saved;
     } else if (url.pathname.endsWith('/messages')) {
@@ -125,6 +126,44 @@ try {
   await evaluate(`document.fonts.load('400 16px "Google Sans Flex"')`);
   assert(await evaluate(`getComputedStyle(document.querySelector('textarea')).fontFamily.includes('Google Sans Flex') && [...document.fonts].some(font => font.family.includes('Google Sans Flex') && font.status === 'loaded')`), 'chat loads and uses the self-hosted Google Sans Flex font');
   assert(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), 'mobile chat fits 375px');
+  assert(await evaluate(`(() => {
+    const picker = document.querySelector('.chat-header [aria-label="Play a mood effect"]');
+    return picker?.selectedOptions[0]?.textContent === 'Mood' &&
+      getComputedStyle(picker).opacity === '1' && picker.getBoundingClientRect().height >= 44;
+  })()`), 'chat header shows a visible Mood dropdown with a mobile touch target');
+  for (const mood of ['Angry', 'Sad', 'Calm', 'Happy']) {
+    assert(await evaluate(`(() => {
+      const picker = document.querySelector('[aria-label="Play a mood effect"]');
+      picker.value = '${mood}';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+      return Promise.resolve().then(() => {
+        const effect = document.querySelector('.mood-effect');
+        return effect?.dataset.mood === '${mood}' &&
+          effect.getBoundingClientRect().height === innerHeight &&
+          effect.getBoundingClientRect().width === innerWidth &&
+          getComputedStyle(effect).pointerEvents === 'none';
+      });
+    })()`), `${mood} fills the screen without blocking chat controls`);
+    if (mood === 'Angry') {
+      assert(await evaluate(`(() => {
+        const effect = document.querySelector('.mood-effect[data-mood="Angry"]');
+        const flame = effect?.querySelector('.anger-flame');
+        return flame?.children.length === 2 &&
+          getComputedStyle(flame).animationName === 'none' &&
+          getComputedStyle(effect).backgroundImage.includes('linear-gradient') &&
+          !effect.querySelector('i');
+      })()`), 'angry shows only a still cartoon flame and a fire-colored screen');
+    }
+  }
+  assert(await evaluate(`(() => {
+    const effect = document.querySelector('.mood-effect[data-mood="Happy"]');
+    const left = effect?.querySelector('[data-side="left"]');
+    const right = effect?.querySelector('[data-side="right"]');
+    return left && right && getComputedStyle(left).left === '0px' &&
+      getComputedStyle(right).right === '0px' && getComputedStyle(left).animationName.includes('side-burst');
+  })()`), 'happy confetti launches from both screen edges');
+  await Bun.sleep(3100);
+  assert(await evaluate(`!document.querySelector('.mood-effect')`), 'mood effect clears after three seconds');
   await waitFor(`window.__gatherSocket && !document.querySelector('.connection-banner')`);
   forceExpiredSession = true;
   await evaluate(`window.__oldSocket = window.__gatherSocket; window.__oldSocket.readyState = 3; window.__oldSocket.onclose({ code: 1006 })`);
@@ -144,7 +183,7 @@ try {
   await evaluate(`document.querySelector('[aria-label="Choose emoji"]').click()`);
   await evaluate(`document.querySelector('.composer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))`);
   await waitFor(`document.querySelector('.message-bubble')?.textContent.includes('hehe')`);
-  assert(await evaluate(`!document.querySelector('.message-list').textContent.includes('Expired history fixture')`), 'chat hides cached messages older than three days');
+  assert(await evaluate(`!document.querySelector('.message-list').textContent.includes('Expired history fixture')`), 'chat hides cached messages older than 24 hours');
   assert(messages.length === 1, 'emoji message sends once through fixture transport');
   await evaluate(`document.querySelector('textarea').value = 'hehe'; document.querySelector('textarea').dispatchEvent(new Event('input', { bubbles: true }))`);
   await waitFor(`!!document.querySelector('[aria-label="Send Hehe! sticker"]')`);
@@ -166,8 +205,9 @@ try {
   await evaluate(`document.querySelector('[aria-label="Close stickers"]').click(); document.querySelector('[aria-label="React to message"]').click()`);
   await waitFor(`!!document.querySelector('[aria-label="React ❤️"]')`);
   await evaluate(`document.querySelector('[aria-label="React ❤️"]').click()`);
-  await waitFor(`!!document.querySelector('.reaction-pills button[aria-pressed="true"]')`);
-  assert(true, 'message reaction appears after save');
+  await waitFor(`!!document.querySelector('.reaction-pills button[aria-pressed="true"]:disabled')`);
+  assert(true, 'message reaction appears before the server response');
+  await waitFor(`!!document.querySelector('.reaction-pills button[aria-pressed="true"]:enabled')`);
   await evaluate(`document.querySelector('.reaction-pills button').click()`);
   await waitFor(`!document.querySelector('.reaction-pills button')`);
   assert(true, 'tapping your reaction removes it');

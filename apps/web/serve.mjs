@@ -1,6 +1,7 @@
-import { createServer, request as requestHttp } from "node:http";
-import { request as requestHttps } from "node:https";
+import { Agent as HttpAgent, createServer, request as requestHttp } from "node:http";
+import { Agent as HttpsAgent, request as requestHttps } from "node:https";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { createStaticHandler } from "./static.ts";
 import { logError } from "../api/src/log.ts";
 
@@ -14,8 +15,6 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   startupFailure("PORT must be an integer between 1 and 65535");
 }
 
-const serveStatic = await createStaticHandler().catch(error => startupFailure(error.message));
-
 const target = process.env.API_PROXY_TARGET;
 const upstream = target ? URL.parse(target) : null;
 if (target && (!upstream || !["http:", "https:"].includes(upstream.protocol) ||
@@ -23,22 +22,37 @@ if (target && (!upstream || !["http:", "https:"].includes(upstream.protocol) ||
   startupFailure("API_PROXY_TARGET must be an HTTP(S) origin");
 }
 
-function proxyRequest(req, url) {
-  const request = upstream.protocol === "https:" ? requestHttps : requestHttp;
-  return request(upstream, {
+if (!upstream && process.env.NODE_ENV === "production") {
+  startupFailure("Set API_PROXY_TARGET to the API service origin");
+}
+
+const serveStatic = await createStaticHandler().catch(error => startupFailure(error.message));
+const secureUpstream = upstream?.protocol === "https:";
+const requestUpstream = secureUpstream ? requestHttps : requestHttp;
+const upstreamAgent = upstream && new (secureUpstream ? HttpsAgent : HttpAgent)({ keepAlive: true });
+const liveBody = JSON.stringify({ ok: true, service: "chat-web" });
+const liveHeaders = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+  "Content-Length": Buffer.byteLength(liveBody),
+};
+
+function proxyRequest(req, url, upgrade = false) {
+  const headers = { ...req.headers, host: upstream.host };
+  if (!upgrade) {
+    delete headers.connection;
+  }
+  return requestUpstream(upstream, {
+    agent: upgrade ? false : upstreamAgent,
     method: req.method,
     path: url.pathname + url.search,
-    headers: { ...req.headers, host: upstream.host },
+    headers,
   });
 }
 
 function apiError(res, status, message) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   res.end(JSON.stringify({ error: message, code: status }));
-}
-
-if (!upstream && process.env.NODE_ENV === "production") {
-  startupFailure("Set API_PROXY_TARGET to the API service origin");
 }
 
 async function serve(req, res) {
@@ -65,7 +79,9 @@ async function serve(req, res) {
       if (res.headersSent) res.destroy();
       else apiError(res, 502, "The API upstream is unavailable");
     });
-    res.on("close", () => outgoing.destroy());
+    res.on("close", () => {
+      if (!res.writableFinished) outgoing.destroy();
+    });
     req.pipe(outgoing);
     return;
   }
@@ -75,23 +91,26 @@ async function serve(req, res) {
     return;
   }
   if (url.pathname === "/health/live") {
-    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-    res.end(req.method === "HEAD" ? undefined : JSON.stringify({ ok: true, service: "chat-web" }));
+    res.writeHead(200, liveHeaders);
+    res.end(req.method === "HEAD" ? undefined : liveBody);
     return;
   }
   const response = await serveStatic(url.pathname, req.method);
+  if (res.destroyed) {
+    await response.body?.cancel();
+    return;
+  }
   res.writeHead(response.status, Object.fromEntries(response.headers));
   if (!response.body) res.end();
-  else Readable.fromWeb(response.body).on("error", error => {
-    logError("web.static", "stream", error);
-    res.destroy(error);
-  }).pipe(res);
+  else await pipeline(Readable.fromWeb(response.body), res).catch(error => {
+    if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") logError("web.static", "stream", error);
+  });
 }
 
 const server = createServer((req, res) => {
   serve(req, res).catch(error => {
     logError("web", "request", error, { status: 500, method: req.method });
-    if (res.headersSent) res.destroy();
+    if (res.headersSent || res.destroyed) res.destroy();
     else apiError(res, 500, "Internal server error");
   });
 });
@@ -107,7 +126,7 @@ server.on("upgrade", (req, socket, head) => {
     return;
   }
 
-  const outgoing = proxyRequest(req, url);
+  const outgoing = proxyRequest(req, url, true);
   outgoing.on("upgrade", (response, peer, upstreamHead) => {
     const headers = [];
     for (let i = 0; i < response.rawHeaders.length; i += 2) {
