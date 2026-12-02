@@ -91,8 +91,26 @@ export async function confirmAccountEmail(user: Account, token: string) {
   return updated;
 }
 
+const passwordMemoryKiB = 19 * 1024;
+// Unknown accounts still pay the cost of a password check.
+const dummyHash = "$argon2id$v=19$m=19456,t=3,p=1$BPoD7G0igA1IDwbnfYvn6bjylSSnwmHybCf0fFwUHJM$4h9Vlpl11TlJ4D7rFa5GXubBPV4LUOsyKcFx15ckyuw";
+const previousHashPrefix = "$argon2id$v=19$m=65536,t=3,p=1$";
+
 export function newPasswordHash(password: string) {
-  return Bun.password.hash(password, { algorithm: "argon2id", memoryCost: 65536, timeCost: 3 });
+  return Bun.password.hash(password, { algorithm: "argon2id", memoryCost: passwordMemoryKiB, timeCost: 3 });
+}
+
+export async function verifyLoginPassword(user: Account | null, password: string) {
+  const valid = await Bun.password.verify(password, user?.passwordHash ?? dummyHash);
+  if (!user || !valid) return false;
+  if (!user.passwordHash.startsWith(previousHashPrefix)) return true;
+
+  const passwordHash = await newPasswordHash(password);
+  const result = await users.updateOne(
+    { _id: user._id, passwordHash: user.passwordHash, isActive: true },
+    { $set: { passwordHash } },
+  );
+  return !!result.matchedCount;
 }
 
 export async function resetPassword(token: string, password: string) {

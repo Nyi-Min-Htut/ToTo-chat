@@ -3,8 +3,9 @@ import { MESSAGE_RETENTION_MS, type Sticker } from "@chat/contracts";
 import { config } from "./config";
 export const mongo = new MongoClient(config.MONGODB_URI, {
   ...(config.NODE_ENV === "production" ? {
-    maxPoolSize: 5,
-    maxIdleTimeMS: 60_000,
+    maxPoolSize: 2,
+    maxConnecting: 1,
+    maxIdleTimeMS: 30_000,
     tls: true,
     tlsAllowInvalidCertificates: false,
     tlsAllowInvalidHostnames: false,

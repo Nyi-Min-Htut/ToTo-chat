@@ -32,26 +32,25 @@ import { logError } from "./log";
 import { pushStatus, removePushSubscriptions, savePushSubscription } from "./push";
 import {
   accountTokenPattern, confirmAccountEmail, replacePassword, requestPasswordReset,
-  requireAccountMail, resetPassword, sendAccountLink, validateAccountEmail,
+  requireAccountMail, resetPassword, sendAccountLink, validateAccountEmail, verifyLoginPassword,
 } from "./account";
 
 const emailInput = t.String({ format: "email", maxLength: 254 });
 const newPassword = t.String({ minLength: 12, maxLength: 128 });
 const currentPassword = t.String({ minLength: 1, maxLength: 128 });
 const accountToken = t.String({ pattern: accountTokenPattern });
-// Match registration's Argon2id settings so unknown accounts still pay the same verification cost.
-const dummyHash = "$argon2id$v=19$m=65536,t=3,p=1$YBNZE/PUJD9smgJDoiTDTe0FC+g7GccJnfLZCEXG1FE$4e06IrUBA4MmUxP807ucB7ngtuvWw7k5SWlzdejjhao";
-let activePasswordOperations = 0;
-async function withPasswordBudget<T>(operation: () => Promise<T>): Promise<T> {
-  if (activePasswordOperations >= 2)
+// Serialize password operations so their working memory cannot stack up.
+let passwordTail = Promise.resolve();
+let passwordQueueSize = 0;
+function withPasswordBudget<T>(operation: () => Promise<T>): Promise<T> {
+  if (passwordQueueSize >= 4)
     throw new HttpError(429, "Too many password requests. Try again shortly.");
-  activePasswordOperations++;
-  try {
-    return await operation();
-  } finally {
-    activePasswordOperations--;
-  }
+  passwordQueueSize++;
+  const result = passwordTail.then(operation);
+  passwordTail = result.then(() => {}, () => {}).finally(() => { passwordQueueSize--; });
+  return result;
 }
+
 export function createRoutes(
   prefix = "/api/v1",
   closeSessions?: (userId: string, sessionId?: string) => void,
@@ -73,12 +72,11 @@ export function createRoutes(
       "/auth/login",
       async ({ request, body, set }) => {
         const input = loginSchema.parse(body);
-        const user = await userRepository.byIdentity(input.identifier);
-        const valid = await withPasswordBudget(() => Bun.password.verify(
-          input.password,
-          user?.passwordHash ?? dummyHash,
-        ));
-        if (!user || !valid)
+        const user = await withPasswordBudget(async () => {
+          const account = await userRepository.byIdentity(input.identifier);
+          return await verifyLoginPassword(account, input.password) ? account : null;
+        });
+        if (!user)
           throw new HttpError(401, "Invalid username, email, or password");
         const tokens = await createSession(user);
         set.headers["set-cookie"] = cookies(tokens);

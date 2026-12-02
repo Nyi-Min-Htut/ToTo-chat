@@ -26,8 +26,8 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/web/dist ./apps/web/dist
-# Keep the manual Bun web-server entry point available for existing overrides.
-COPY apps/web/serve.mjs apps/web/static.ts ./apps/web/
+# Keep the workspace start command and its local Bun fallback available.
+COPY apps/web/start.sh apps/web/serve.mjs apps/web/static.ts ./apps/web/
 COPY apps/api/src/log.ts ./apps/api/src/log.ts
 COPY --from=web-proxy /gather-web /usr/local/bin/gather-web
 COPY scripts/start-production.sh ./scripts/start-production.sh

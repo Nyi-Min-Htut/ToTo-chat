@@ -49,7 +49,7 @@ The API can serve the built website and browser WebSockets directly with `SERVE_
 3. Set `HOST=0.0.0.0` and `PORT` to the domain's existing target port (for example, `8080`). Set Healthcheck Path to `/health/ready` and replicas to one. Remove `API_PROXY_TARGET` from this service.
 4. Confirm Atlas allows the web service's outbound IPs. Deploy the service. Check `/health/ready` and `/api/v1/health` on the web domain, then sign in at `/app` and send a message. Stop the separate API service after verifying the combined deployment so Railway runs only one process.
 
-The production MongoDB pool retains at most five application connections per server and closes idle connections after 60 seconds. Requests may wait for a connection during bursts. MongoDB topology monitoring uses separate connections.
+The production MongoDB pool retains at most two application connections per server and closes idle connections after 30 seconds. MongoDB topology monitoring uses separate connections. Password operations run one at a time, and browser file uploads send one chunk at a time. New passwords use Argon2id with 19 MiB and three iterations. The previous 64 MiB hashes are replaced after a successful sign-in. [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
 ### Two services
 
@@ -65,7 +65,7 @@ Connect the same GitHub repository and branch to two services in the same Railwa
 2. In `web` variables set `API_PROXY_TARGET=http://${{chat-api.RAILWAY_PRIVATE_DOMAIN}}:3001`. If the API has a different service name, use its name in the reference. Set `PORT=3000` for `web` and set its public domain target port to `3000`. The browser uses the frontend domain for HTTP, media, and WebSocket requests.
 3. Make sure MongoDB Atlas allows the API deployment's outbound IP under Network Access and the database user can initialize indexes. Deploy the API and then the web service. Open `/app` on the web domain to verify sign-in and chat. Use one API replica because presence and rate limits are in memory.
 
-The default container command selects the compiled Go web proxy when `API_PROXY_TARGET` is set and `SERVE_WEB` is disabled. For an existing web service with a custom Bun Start Command, clear that override or set it to `gather-web`, then deploy the updated Dockerfile. Keep the service's existing domain and target port. The production image ships the built app and proxy. For local use without Docker, run `bun --smol apps/web/serve.mjs` after building the site.
+The default container command selects the compiled Go web proxy when `API_PROXY_TARGET` is set and `SERVE_WEB` is disabled. Existing Railway start overrides using `bun run --filter=@chat/web start` also launch the compiled Go proxy from the production image. If using the combined setup, that same command respects `SERVE_WEB=true`. Keep the service's existing domain and target port. The production image ships the built app and proxy. For local use without Docker, run `bun --smol apps/web/serve.mjs` after building the site.
 
 Set Railway's **Healthcheck Path** before deploying. Railway uses it to keep the previous deployment active until the replacement is ready. In either layout, `GET /health/ready` verifies database access. In split mode it also verifies that the web proxy can reach the API over the private network. A `503` means the deployment is still unready. [Railway healthchecks](https://docs.railway.com/deployments/healthchecks)
 

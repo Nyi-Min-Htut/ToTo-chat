@@ -2,6 +2,7 @@
 // Runs separately so module mocks cannot affect unit tests or the developer's API.
 import { mock } from 'bun:test';
 import { createRequire } from 'node:module';
+import { delimiter, dirname } from 'node:path';
 import { MESSAGE_RETENTION_MS } from '../packages/contracts/src/index';
 const combined = process.argv.includes('--combined');
 const production = combined || process.argv.includes('--production');
@@ -55,11 +56,16 @@ const web = `http://localhost:${port}`;
 const origin = production ? process.env.FRONTEND_URL! : web;
 const nativeWeb = production && process.env.GATHER_WEB_BIN;
 const command = production
-  ? nativeWeb ? [nativeWeb] : ['bun', '--smol', 'serve.mjs']
+  ? ['bun', 'run', '--filter=@chat/web', 'start']
   : ['bun', './node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', String(port)];
 const child = combined ? undefined : Bun.spawn(command, {
-  cwd: new URL(nativeWeb ? '../' : '../apps/web', import.meta.url).pathname,
-  env: { ...process.env, API_PROXY_TARGET: api, PORT: String(port) }, stdout: 'ignore', stderr: 'inherit',
+  cwd: new URL(production ? '../' : '../apps/web', import.meta.url).pathname,
+  env: {
+    ...process.env,
+    ...(nativeWeb ? { PATH: [dirname(nativeWeb), process.env.PATH].join(delimiter) } : {}),
+    API_PROXY_TARGET: api,
+    PORT: String(port),
+  }, stdout: 'ignore', stderr: 'inherit',
 });
 const sockets: WebSocket[] = [];
 function assert(value: unknown, label: string) { if (!value) throw new Error(label); console.log(`PASS ${label}`); }
@@ -92,7 +98,7 @@ try {
     assert((await fetch(`${web}/health/live`)).ok, 'liveness stays healthy when the database is unavailable');
     databaseReady = true;
   }
-  const tokens = await createSession(account._id);
+  const tokens = await createSession(account);
   const responseList = await fetch(`${web}/api/conversations`, { headers: { Origin: origin, Cookie: `${cookieName}=${tokens.accessToken}` } });
   const list = await responseList.json() as any[];
   assert(responseList.ok && list.length === 50 && peerLookups === 1 && list[0].peer.username === 'peer', '50 conversations use one peer-profile lookup');

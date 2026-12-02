@@ -39,23 +39,16 @@ export async function uploadFile(conversationId: string, file: File, clientMessa
   let complete = [...received].reduce((sum, index) => sum + Math.max(0, Math.min(session.chunkSize, file.size - index * session.chunkSize)), 0);
   progress(complete, 'Uploading');
   if (session.status === 'uploading') {
-    const todo = Array.from({ length: Math.ceil(file.size / session.chunkSize) }, (_, index) => index).filter(index => !received.has(index));
-    const inflight = new Map<number, number>();
-    const batch = new AbortController();
-    const chunkSignal = AbortSignal.any([signal, batch.signal]);
-    let cursor = 0;
-    const report = () => progress(Math.min(file.size, complete + [...inflight.values()].reduce((sum, value) => sum + value, 0)), 'Uploading');
-    async function worker() {
-      while (cursor < todo.length) {
-        const index = todo[cursor++]!;
-        const blob = file.slice(index * session.chunkSize, Math.min(file.size, (index + 1) * session.chunkSize));
-        await chunkRequest(`/uploads/${session.id}/chunks/${index}`, blob, chunkSignal, bytes => { inflight.set(index, bytes); report(); });
-        inflight.delete(index); complete += blob.size; report();
-      }
+    const chunkCount = Math.ceil(file.size / session.chunkSize);
+    for (let index = 0; index < chunkCount; index++) {
+      if (received.has(index)) continue;
+      const blob = file.slice(index * session.chunkSize, (index + 1) * session.chunkSize);
+      await chunkRequest(`/uploads/${session.id}/chunks/${index}`, blob, signal, bytes =>
+        progress(Math.min(file.size, complete + bytes), 'Uploading'),
+      );
+      complete += blob.size;
+      progress(complete, 'Uploading');
     }
-    const workers = [worker(), worker()];
-    try { await Promise.all(workers); }
-    catch (error) { batch.abort(); await Promise.allSettled(workers); throw error; }
   }
   progress(file.size, 'Finishing');
   return api(`/uploads/${session.id}/complete`, { method: 'POST', signal: requestSignal() }, messageResponseSchema);

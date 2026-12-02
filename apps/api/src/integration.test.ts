@@ -152,6 +152,10 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     let r = await api("/auth/register", "POST", identity("ALICE"));
     expect(r.status).toBe(201);
     alice = r.data;
+    const legacyHash = await Bun.password.hash(identity("alice").password, {
+      algorithm: "argon2id", memoryCost: 65536, timeCost: 3,
+    });
+    await users.updateOne({ username: "alice" }, { $set: { passwordHash: legacyHash } });
     expect(alice.user.username).toBe("alice");
     expect(legoAvatars.map((avatar) => avatar.url)).toContain(alice.user.avatarUrl);
     expect(JSON.stringify(alice)).not.toContain("passwordHash");
@@ -183,6 +187,9 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
         })
       ).status,
     ).toBe(200);
+    const migrated = await users.findOne({ username: "alice" });
+    expect(migrated?.passwordHash).toStartWith("$argon2id$v=19$m=19456,t=3,p=1$");
+    expect((await api("/auth/me", "GET", undefined, alice.accessToken)).status).toBe(200);
     expect((await api("/auth/me")).status).toBe(401);
     expect(
       (await api("/auth/me", "GET", undefined, alice.accessToken)).status,
