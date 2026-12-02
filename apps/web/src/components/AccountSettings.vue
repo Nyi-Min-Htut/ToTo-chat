@@ -23,6 +23,7 @@ const emit = defineEmits<{
   signedOut: [];
   verified: [];
   avatar: [];
+  closed: [];
 }>();
 
 const dialog = ref<HTMLDialogElement>();
@@ -47,14 +48,6 @@ function open() {
   error.value = "";
   dialog.value?.showModal();
 }
-function clearSecrets() {
-  email.value = "";
-  emailPassword.value = "";
-  currentPassword.value = "";
-  password.value = "";
-  confirmPassword.value = "";
-}
-defineExpose({ open });
 watch(() => props.verificationToken, token => { if (token) open(); }, { immediate: true, flush: "post" });
 
 async function run(action: () => Promise<void>) {
@@ -71,7 +64,7 @@ async function run(action: () => Promise<void>) {
   }
 }
 
-onMounted(() => { if (props.verificationToken) open(); });
+onMounted(open);
 
 const post = (path: string, body?: object) => api(path, {
   method: "POST", body: body && JSON.stringify(body),
@@ -117,7 +110,7 @@ const changePassword = () => run(async () => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal account-settings" aria-labelledby="account-settings-title" @close="clearSecrets">
+  <dialog ref="dialog" class="modal account-settings" aria-labelledby="account-settings-title" @close="emit('closed')">
     <header>
       <h2 id="account-settings-title">Settings</h2>
       <button class="icon-button" type="button" aria-label="Close settings" @click="dialog?.close()"><X :size="18" /></button>

@@ -105,6 +105,9 @@ export const userListResponseSchema = z.array(userResponseSchema);
 export const conversationListResponseSchema = z.array(
   conversationResponseSchema,
 );
+export const startupUserResponseSchema = z.extend(userResponseSchema, {
+  conversations: z.optional(conversationListResponseSchema),
+});
 export type User = z.infer<typeof userResponseSchema>;
 export type Conversation = z.infer<typeof conversationResponseSchema>;
 export type Message = z.infer<typeof messageResponseSchema>;

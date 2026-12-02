@@ -37,7 +37,14 @@ mock.module('../apps/api/src/database', () => ({
     updateOne: async (query: any, update: any) => {
       if (session?._id.equals(query._id)) Object.assign(session, update.$set);
     },
-    findOne: async (query: any) => session && session._id.equals(query._id) && !session.revokedAt ? session : null,
+    aggregate: (pipeline: any[]) => ({
+      next: async () => {
+        const query = pipeline[0].$match;
+        if (!session || !session._id.equals(query._id) || !session.userId.equals(query.userId) ||
+            session.revokedAt || session.expiresAt <= query.expiresAt.$gt || !account.isActive) return null;
+        return { user: account, credentialVersion: session.credentialVersion };
+      },
+    }),
     findOneAndUpdate: async (query: any, update: any) => {
       if (query.refreshTokenHash !== session?.refreshTokenHash) return null;
       Object.assign(session, update.$set); return session;
@@ -99,6 +106,17 @@ try {
     databaseReady = true;
   }
   const tokens = await createSession(account);
+  const authHeaders = { Origin: origin, Cookie: `${cookieName}=${tokens.accessToken}` };
+  account.isActive = false;
+  assert((await fetch(`${web}/api/auth/me`, { headers: authHeaders })).status === 401, 'joined session lookup rejects an inactive account');
+  account.isActive = true;
+  session.credentialVersion = 'old-password';
+  assert((await fetch(`${web}/api/auth/me`, { headers: authHeaders })).status === 401, 'joined session lookup rejects an obsolete credential');
+  delete session.credentialVersion;
+  const startupResponse = await fetch(`${web}/api/auth/me?include=conversations`, { headers: { Origin: origin, Cookie: `${cookieName}=${tokens.accessToken}` } });
+  const startup = await startupResponse.json() as { username: string; conversations?: unknown[] };
+  assert(startupResponse.ok && startup.username === account.username && startup.conversations?.length === 50 && peerLookups === 1, 'chat startup fetches profile and conversations together');
+  peerLookups = 0;
   const responseList = await fetch(`${web}/api/conversations`, { headers: { Origin: origin, Cookie: `${cookieName}=${tokens.accessToken}` } });
   const list = await responseList.json() as any[];
   assert(responseList.ok && list.length === 50 && peerLookups === 1 && list[0].peer.username === 'peer', '50 conversations use one peer-profile lookup');

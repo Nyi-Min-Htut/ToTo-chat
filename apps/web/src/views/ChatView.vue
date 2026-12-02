@@ -52,6 +52,7 @@ import {
   reactionEmoji,
   profileAvatars,
 } from "@chat/contracts";
+import { currentUserOptions } from "../chat-startup";
 import { api, ApiError } from "../api";
 import { useMessageSound } from "../message-sound";
 import { usePushNotifications } from "../push";
@@ -59,7 +60,6 @@ import { usePreferences } from "../state";
 import { prepareProfilePhoto } from "../profile-photo";
 import MoodPicker from "../components/MoodPicker.vue";
 import NameCrown from "../components/NameCrown.vue";
-import AccountSettings from "../components/AccountSettings.vue";
 import AttachmentUploader from "../components/AttachmentUploader.vue";
 import MessageAttachment from "../components/MessageAttachment.vue";
 import MessageSticker from "../components/MessageSticker.vue";
@@ -69,6 +69,7 @@ import ThemePicker from "../components/ThemePicker.vue";
 import VoiceRecorder from "../components/VoiceRecorder.vue";
 import VoicePlayer from "../components/VoicePlayer.vue";
 import { emojiPalette, suggestExpressions } from "../expressions";
+const AccountSettings = defineAsyncComponent(() => import("../components/AccountSettings.vue"));
 const StickerTray = defineAsyncComponent(() => import("../components/StickerTray.vue"));
 const attachmentUploader = ref<InstanceType<typeof AttachmentUploader>>();
 const vaultBusy = ref(false);
@@ -180,16 +181,13 @@ async function previewMessageSound() {
 const client = useQueryClient();
 const route = useRoute();
 const router = useRouter();
-const me = useQuery({
-  queryKey: ["me"],
-  queryFn: () => api<User>("/auth/me", {}, userResponseSchema),
-  retry: false,
-});
-const settings = ref<InstanceType<typeof AccountSettings>>();
-const verificationToken = ref(new URLSearchParams(route.hash.slice(1)).get("verify") ?? "");
+const me = useQuery(currentUserOptions(client));
+const settingsOpen = ref(false);
+const verificationToken = ref("");
 watch(() => route.hash, hash => {
   if (!hash.startsWith("#verify=")) return;
   verificationToken.value = new URLSearchParams(hash.slice(1)).get("verify") ?? "";
+  if (verificationToken.value) settingsOpen.value = true;
   void router.replace({ path: route.path, query: route.query, hash: "" });
 }, { immediate: true });
 function saveAccount(user: User) {
@@ -587,10 +585,7 @@ async function submitAuth() {
     password.value = "";
     client.setQueryData(["me"], result.user);
     await router.replace("/app");
-    if (newAccount && result.user.accountEmailEnabled) {
-      await nextTick();
-      settings.value?.open();
-    }
+    if (newAccount && result.user.accountEmailEnabled) settingsOpen.value = true;
   } catch (e) {
     authError.value = (e as Error).message;
   } finally {
@@ -1573,7 +1568,7 @@ onUnmounted(() => {
           <ProfileAvatar class="self-avatar" :name="me.data.value?.username ?? ''" :url="me.data.value?.avatarUrl" />
         </button>
         <div><strong>{{ me.data.value?.displayName ?? me.data.value?.username }}<NameCrown :username="me.data.value?.username" /></strong></div>
-        <button class="icon-button" type="button" aria-label="Settings" title="Settings" @click="settings?.open()">
+        <button class="icon-button" type="button" aria-label="Settings" title="Settings" @click="settingsOpen = true">
           <Settings :size="17" />
         </button>
         <button
@@ -1613,7 +1608,7 @@ onUnmounted(() => {
           <MoodPicker v-if="active.type !== 'vault'" :key="active.id" @share="sendText" />
         </header>
         <div
-          v-if="preferences.connection !== 'Connected'"
+          v-if="preferences.connection !== 'Connected' && preferences.connection !== 'Connecting'"
           class="connection-banner"
           role="status"
         >
@@ -1936,8 +1931,8 @@ onUnmounted(() => {
       </div>
     </section>
     <AccountSettings
-      v-if="me.data.value"
-      ref="settings"
+      v-if="me.data.value && settingsOpen"
+      @closed="settingsOpen = false"
       :user="me.data.value"
       :verification-token="verificationToken"
       @saved="saveAccount"

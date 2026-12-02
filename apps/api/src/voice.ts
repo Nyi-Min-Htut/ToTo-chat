@@ -6,6 +6,7 @@ import { openPrivate, sealPrivate } from './private-storage';
 import { messageText, sendMessage } from './messaging';
 import { validVoice, MAX_VOICE_BYTES } from './voice-validation';
 import { rateLimit } from './realtime';
+import { boundedBody } from './file-utils';
 type Clip = { _id: ObjectId; data: Binary; mime: string; encrypted?: true };
 const clips = db.collection<Clip>('voice_clips');
 function clipData(clip: Clip) {
@@ -16,26 +17,13 @@ export async function sendVoice(request: Request, conversationId: ObjectId, send
   const thread = await requireMember(conversationId, senderId);
   await contactRepository.checkBlocked(senderId, thread.participants.map(p => p.userId).filter(id => !id.equals(senderId)));
   try { rateLimit(`voice:${senderId}`, 12); } catch { throw new HttpError(429, "Too many voice messages. Try again in a minute."); }
+  if (!request.body) throw new HttpError(400, 'Recording is empty');
   const declared = Number(request.headers.get('content-length'));
-  if (declared > MAX_VOICE_BYTES) throw new HttpError(413, 'Voice note must be smaller than 2 MB');
-  // Bound streaming reads even when Content-Length is absent or misleading.
-  const reader = request.body?.getReader();
-  if (!reader) throw new HttpError(400, 'Recording is empty');
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > MAX_VOICE_BYTES) { await reader.cancel(); throw new HttpError(413, 'Voice note must be smaller than 2 MB'); }
-      chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  const first = chunks[0];
-  const data = chunks.length === 1 && first
-    ? Buffer.from(first.buffer, first.byteOffset, first.byteLength)
-    : Buffer.concat(chunks, size);
+  const data = await boundedBody(request, MAX_VOICE_BYTES, declared || 64 * 1024).catch(error => {
+    if (error instanceof Error && error.message === 'TOO_LARGE')
+      throw new HttpError(413, 'Voice note must be smaller than 2 MB');
+    throw error;
+  });
   const mime = (request.headers.get('content-type') ?? '').split(';')[0]!.trim();
   if (!validVoice(data, mime)) throw new HttpError(400, 'Unsupported or invalid audio recording');
   const existing = await messages.findOne({ senderId, clientMessageId });
@@ -52,7 +40,7 @@ export async function sendVoice(request: Request, conversationId: ObjectId, send
   try {
     return await sendMessage(conversationId, senderId, {
       content: 'Voice message', type: 'file', clientMessageId,
-      attachments: [{ key: `voice:${id}`, name: 'Voice message', mimeType: mime, size }],
+      attachments: [{ key: `voice:${id}`, name: 'Voice message', mimeType: mime, size: data.length }],
     }, true);
   } catch (error) {
     // Preserve a clip if persistence succeeded but the response failed.

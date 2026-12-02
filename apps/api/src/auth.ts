@@ -20,13 +20,19 @@ export function cookie(request: Request, name: string) {
     .find((s) => s.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 }
-const key = (kind: "access" | "refresh") =>
-  new TextEncoder().encode(
-    kind === "access" ? config.JWT_ACCESS_SECRET : config.JWT_REFRESH_SECRET,
+const keys: Partial<Record<"access" | "refresh", Promise<CryptoKey>>> = {};
+function key(kind: "access" | "refresh") {
+  return keys[kind] ??= crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(kind === "access" ? config.JWT_ACCESS_SECRET : config.JWT_REFRESH_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
   );
+}
 export async function verify(token: string, kind: "access" | "refresh") {
   try {
-    const { payload } = await jwtVerify(token, key(kind), {
+    const { payload } = await jwtVerify(token, await key(kind), {
       algorithms: ["HS256"],
       issuer: "chat-api",
       audience: kind,
@@ -53,17 +59,23 @@ export async function authenticateSession(request: Request) {
     cookie(request, cookieName);
   if (!token) throw new HttpError(401, "Please sign in");
   const p = await verify(token, "access");
-  const session = await sessions.findOne({
-    _id: new ObjectId(p.sid),
-    userId: new ObjectId(p.sub),
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
-  });
-  const user =
-    session && (await users.findOne({ _id: session.userId, isActive: true }));
-  if (!user || user.credentialVersion !== session?.credentialVersion)
+  const sessionId = new ObjectId(p.sid);
+  const session = await sessions.aggregate<{ user: Account; credentialVersion?: string }>([
+    { $match: {
+      _id: sessionId,
+      userId: new ObjectId(p.sub),
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    } },
+    { $limit: 1 },
+    { $lookup: { from: "users", localField: "userId", foreignField: "_id", as: "user" } },
+    { $unwind: "$user" },
+    { $match: { "user.isActive": true } },
+    { $project: { _id: 0, user: 1, credentialVersion: 1 } },
+  ]).next();
+  if (!session || session.user.credentialVersion !== session.credentialVersion)
     throw new HttpError(401, "Please sign in");
-  return { user, sessionId: new ObjectId(p.sid) };
+  return { user: session.user, sessionId };
 }
 async function sign(
   userId: ObjectId,
@@ -82,7 +94,7 @@ async function sign(
         ? config.JWT_ACCESS_EXPIRES_IN
         : config.JWT_REFRESH_EXPIRES_IN,
     )
-    .sign(key(kind));
+    .sign(await key(kind));
 }
 export async function createSession(
   user: Account,

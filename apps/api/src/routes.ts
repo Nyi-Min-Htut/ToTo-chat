@@ -161,9 +161,19 @@ export function createRoutes(
       set.headers["set-cookie"] = cookies(null);
       return { ok: true };
     })
-    .get("/auth/me", async ({ request }) =>
-      publicUser(await authenticate(request)),
-    )
+    .get("/auth/me", async ({ request }) => {
+      const user = await authenticate(request);
+      const profile = publicUser(user);
+      if (new URL(request.url).searchParams.get("include") !== "conversations") return profile;
+
+      try {
+        const threads = await conversationRepository.list(user._id);
+        return { ...profile, conversations: await serializeThreads(threads, user._id) };
+      } catch (error) {
+        logError("api.chat", "startup-conversations", error);
+        return profile;
+      }
+    })
     .get("/push", async ({ request }) => {
       const { user, sessionId } = await authenticateSession(request);
       return pushStatus(user._id, sessionId);

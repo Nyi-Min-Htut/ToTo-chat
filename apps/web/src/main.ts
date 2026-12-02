@@ -1,10 +1,13 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
-import { VueQueryPlugin } from "@tanstack/vue-query";
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import App from "./App.vue";
 import "./install";
 import "./style.css";
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
+});
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -15,7 +18,12 @@ const router = createRouter({
     },
     {
       path: "/app",
-      component: () => import("./views/ChatView.vue"),
+      component: () => {
+        void import("./chat-startup")
+          .then(({ currentUserOptions }) => queryClient.prefetchQuery(currentUserOptions(queryClient)))
+          .catch(() => {});
+        return import("./views/ChatView.vue");
+      },
       meta: { title: "Messages — TOTO" },
     },
     ...["recover", "reset"].map(action => ({
@@ -37,9 +45,5 @@ router.afterEach((to) => {
 createApp(App)
   .use(createPinia())
   .use(router)
-  .use(VueQueryPlugin, {
-    queryClientConfig: {
-      defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
-    },
-  })
+  .use(VueQueryPlugin, { queryClient })
   .mount("#app");
