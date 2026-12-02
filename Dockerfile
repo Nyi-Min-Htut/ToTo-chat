@@ -20,6 +20,10 @@ RUN bun run build
 
 FROM oven/bun:1.4.4
 WORKDIR /app
+# Railway start overrides can use Bun workspace filters in the runtime image.
+COPY package.json ./
+COPY apps/api/package.json ./apps/api/
+COPY apps/web/package.json ./apps/web/
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 # Keep the manual Bun web-server entry point available for existing overrides.
