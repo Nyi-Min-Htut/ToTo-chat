@@ -13,7 +13,7 @@ import {
   type Account,
   type Thread,
 } from "./database";
-import { HttpError, peerProfile, publicUser } from "./auth";
+import { HttpError, peerProfile, peerProjection, publicUser, type PeerAccount } from "./auth";
 export function objectId(value: string) {
   if (!/^[a-f\d]{24}$/i.test(value))
     throw new HttpError(400, "Invalid identifier");
@@ -57,11 +57,11 @@ export const userRepository = {
       .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return (
       await users
-        .find({
+        .find<PeerAccount>({
           _id: { $ne: me },
           isActive: true,
           username: { $regex: `^${escaped}` },
-        })
+        }, { projection: peerProjection })
         .limit(20)
         .toArray()
     ).map(peerProfile);
@@ -154,9 +154,9 @@ export async function requireMember(id: ObjectId, userId: ObjectId) {
   if (!thread) throw new HttpError(404, "Conversation not found");
   return thread;
 }
-export async function serializeThread(t: Thread, me: ObjectId, peers?: ReadonlyMap<string, Account>) {
+export async function serializeThread(t: Thread, me: ObjectId, peers?: ReadonlyMap<string, PeerAccount>) {
   const peerId = t.participants.find((p) => !p.userId.equals(me))?.userId;
-  const peer = peerId ? (peers ? peers.get(peerId.toHexString()) ?? null : await users.findOne({ _id: peerId })) : null;
+  const peer = peerId ? (peers ? peers.get(peerId.toHexString()) ?? null : await users.findOne<PeerAccount>({ _id: peerId }, { projection: peerProjection })) : null;
   return {
     id: t._id.toHexString(),
     type: t.type,
@@ -169,6 +169,7 @@ export async function serializeThread(t: Thread, me: ObjectId, peers?: ReadonlyM
       lastReadSequence: p.lastReadSequence ?? 0,
     })),
     createdBy: t.createdBy.toHexString(),
+    lastSequence: t.sequence,
     lastMessage: t.lastMessage && t.lastMessage.createdAt > messageCutoff()
       ? {
           content: openText(t.lastMessage, `preview:${t._id}:${t.lastMessage.messageId}:${t.lastMessage.senderId}`),
@@ -189,7 +190,7 @@ export async function serializeThreads(threads: Thread[], me: ObjectId) {
     const peer = thread.participants.find(p => !p.userId.equals(me));
     return peer ? [[peer.userId.toHexString(), peer.userId] as const] : [];
   })).values()];
-  const peers = new Map((ids.length ? await users.find({ _id: { $in: ids } }).toArray() : []).map(user => [user._id.toHexString(), user]));
+  const peers = new Map((ids.length ? await users.find<PeerAccount>({ _id: { $in: ids } }, { projection: peerProjection }).toArray() : []).map(user => [user._id.toHexString(), user]));
   return Promise.all(threads.map(thread => serializeThread(thread, me, peers)));
 }
 export const conversationRepository = {
@@ -336,7 +337,9 @@ export const conversationRepository = {
   },
   async audience(me: ObjectId) {
     const threads = await conversations
-      .find({ "participants.userId": me })
+      .find<Pick<Thread, "participants">>({ "participants.userId": me }, {
+        projection: { _id: 0, "participants.userId": 1 },
+      })
       .toArray();
     return [
       ...new Set(

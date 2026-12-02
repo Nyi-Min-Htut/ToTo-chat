@@ -166,7 +166,9 @@ export function requireSocketOrigin(request: Request) {
   if (cookie(request, cookieName) && !request.headers.get("origin"))
     throw new HttpError(403, "WebSocket origin required");
 }
-export const peerProfile = (u: Account) => ({
+export const peerProjection = { _id: 1, username: 1, displayName: 1, avatarUrl: 1, bio: 1 } as const;
+export type PeerAccount = Pick<Account, keyof typeof peerProjection>;
+export const peerProfile = (u: PeerAccount) => ({
   id: u._id.toHexString(),
   username: u.username,
   displayName: u.displayName,

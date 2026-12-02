@@ -121,7 +121,7 @@ async function react(message: Message, emoji: string) {
       { method: "POST", body: JSON.stringify({ emoji: next }) },
       messageResponseSchema,
     );
-    mergeMessage(result, true);
+    mergeMessage(result, "reactions");
   } catch (cause) {
     if (activeId.value === message.conversationId) error.value = (cause as Error).message;
   } finally {
@@ -156,8 +156,7 @@ function insertEmoji(emoji: string) {
 }
 function voiceSent(message: Message) {
   mergeMessage(message);
-  void client.invalidateQueries({ queryKey: ["messages", message.conversationId] });
-  refreshThreads();
+  updateThreadPreview(message);
   if (message.conversationId === activeId.value) void bottom();
 }
 type ChatMessage = Message & { failed?: boolean };
@@ -199,6 +198,9 @@ function saveAccount(user: User) {
 const avatarDialog = ref<HTMLDialogElement>();
 const avatarInput = ref<HTMLInputElement>();
 const avatarSaving = ref(false);
+const avatarPreparing = ref(false);
+const avatarPreview = shallowRef<{ image: Blob; url: string }>();
+let avatarSelection = 0;
 const avatarError = ref("");
 
 function openAvatarPicker() {
@@ -206,8 +208,15 @@ function openAvatarPicker() {
   avatarDialog.value?.showModal();
 }
 
+function clearAvatarPreview() {
+  avatarSelection++;
+  avatarPreparing.value = false;
+  if (avatarPreview.value) URL.revokeObjectURL(avatarPreview.value.url);
+  avatarPreview.value = undefined;
+}
+
 async function updateAvatar(update: () => Promise<User>) {
-  if (avatarSaving.value) return;
+  if (avatarSaving.value || avatarPreparing.value) return;
   avatarSaving.value = true;
   avatarError.value = "";
   try {
@@ -227,15 +236,34 @@ function saveAvatar(avatarUrl: string | null) {
   }, userResponseSchema));
 }
 
-function uploadAvatar(event: Event) {
+async function previewAvatar(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
-  if (!file) return;
-  return updateAvatar(async () => api("/users/me/avatar", {
+  if (!file || avatarSaving.value || avatarPreparing.value) return;
+  avatarError.value = "";
+  avatarPreparing.value = true;
+  const selection = ++avatarSelection;
+  try {
+    const image = await prepareProfilePhoto(file);
+    if (selection !== avatarSelection || !avatarDialog.value?.open) return;
+    if (avatarPreview.value) URL.revokeObjectURL(avatarPreview.value.url);
+    avatarPreview.value = { image, url: URL.createObjectURL(image) };
+  } catch (cause) {
+    if (selection === avatarSelection)
+      avatarError.value = cause instanceof Error ? cause.message : "Could not open this photo.";
+  } finally {
+    if (selection === avatarSelection) avatarPreparing.value = false;
+  }
+}
+
+function saveProfilePhoto() {
+  const photo = avatarPreview.value;
+  if (!photo) return;
+  return updateAvatar(() => api("/users/me/avatar", {
     method: "POST",
     headers: { "Content-Type": "image/jpeg" },
-    body: await prepareProfilePhoto(file),
+    body: photo.image,
   }, userResponseSchema));
 }
 
@@ -370,7 +398,7 @@ const history = useQuery({
   queryKey: computed(() => ["messages", activeId.value]),
   queryFn: ({ queryKey: [, id], signal }) =>
     api<Page>(
-      `/conversations/${id}/messages`,
+      `/conversations/${id}/messages?limit=30`,
       { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) },
       historyResponseSchema,
     ),
@@ -673,35 +701,75 @@ function nearBottom(distance = 130) {
       distance
   );
 }
-function mergeMessage(message: ChatMessage, reactionsOnly = false) {
-  client.setQueryData<Page>(["messages", message.conversationId], (current) =>
-    current && reactionsOnly
-      ? { ...current, items: current.items.map(item =>
-          item.id === message.id && !item.deletedAt
-            ? { ...item, reactions: message.reactions }
-            : item,
-        ) }
-      : current
-      ? {
-          ...current,
-          items: [
-            ...current.items.filter((m) => m.id !== message.id),
-            message,
-          ].sort((a, b) => a.sequence - b.sequence),
-        }
-      : current,
-  );
-  if (message.conversationId === activeId.value) {
-    const index = older.value.findIndex((m) => m.id === message.id);
-    const previous = older.value[index];
-    if (previous) {
-      older.value[index] = reactionsOnly
-        ? { ...previous, reactions: previous.deletedAt ? [] : message.reactions }
-        : message;
-      triggerRef(older);
+function mergeMessage(message: ChatMessage, change: "created" | "updated" | "reactions" = "created") {
+  function update(previous: ChatMessage) {
+    if (change === "created" || previous.deletedAt) return previous;
+    if (!message.deletedAt && previous.editedAt && (!message.editedAt || message.editedAt < previous.editedAt))
+      return previous;
+    return change === "reactions" ? { ...previous, reactions: message.reactions } : message;
+  }
+  client.setQueryData<Page>(["messages", message.conversationId], current => {
+    if (!current) return current;
+    const index = current.items.findIndex(item => item.id === message.id);
+    if (index < 0) {
+      if (change !== "created") return current;
+      return { ...current, items: [...current.items, message].sort((a, b) => a.sequence - b.sequence) };
     }
+    const previous = current.items[index]!;
+    const next = update(previous);
+    if (next === previous) return current;
+    const items = current.items.slice();
+    items[index] = next;
+    return { ...current, items };
+  });
+  if (message.conversationId !== activeId.value || change === "created") return;
+  const index = older.value.findIndex(item => item.id === message.id);
+  const previous = older.value[index];
+  if (previous) {
+    older.value[index] = update(previous);
+    triggerRef(older);
   }
 }
+function updateThreadPreview(message: Message, change: "created" | "updated" = "created") {
+  if (!isRetained(message)) return;
+  const list = client.getQueryData<Thread[]>(["conversations"]);
+  const thread = list?.find(item => item.id === message.conversationId);
+  if (!list || !thread) {
+    refreshThreads();
+    return;
+  }
+
+  if (change === "updated") {
+    if (!thread.lastMessage?.messageId) {
+      if (thread.lastMessage) refreshThreads();
+      return;
+    }
+    if (thread.lastMessage.messageId !== message.id) return;
+  } else if (
+    thread.lastSequence !== undefined
+      ? message.sequence <= thread.lastSequence
+      : message.createdAt <= (thread.lastMessage?.createdAt ?? "")
+  ) return;
+
+  const timestamp = message.deletedAt ?? message.editedAt ?? message.createdAt;
+  const content = (message.content ?? message.text).slice(0, 160);
+  if (change === "updated" && (timestamp < thread.updatedAt ||
+      (timestamp === thread.updatedAt && content === thread.lastMessage?.content))) return;
+  const updated: Thread = {
+    ...thread,
+    lastSequence: message.sequence,
+    updatedAt: timestamp > thread.updatedAt ? timestamp : thread.updatedAt,
+    lastMessage: {
+      messageId: message.id,
+      senderId: message.senderId,
+      createdAt: message.createdAt,
+      content,
+    },
+  };
+  client.setQueryData(["conversations"], list.map(item => item === thread ? updated : item)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+}
+
 async function transmit(message: ChatMessage) {
   message.failed = false;
   try {
@@ -722,7 +790,7 @@ async function transmit(message: ChatMessage) {
     pending.value = pending.value.filter(
       (m) => m.clientMessageId !== message.clientMessageId,
     );
-    refreshThreads();
+    updateThreadPreview(saved);
   } catch (cause) {
     error.value =
       cause instanceof Error
@@ -749,7 +817,8 @@ async function send() {
         },
         messageResponseSchema,
       );
-      mergeMessage(saved);
+      mergeMessage(saved, "updated");
+      updateThreadPreview(saved, "updated");
       editing.value = undefined;
       draft.value = "";
     } catch (e) {
@@ -835,10 +904,10 @@ async function confirmDelete() {
       },
       messageResponseSchema,
     );
-    mergeMessage(saved);
+    mergeMessage(saved, "updated");
+    updateThreadPreview(saved, "updated");
     if (editing.value?.id === saved.id) cancelContext();
     deleteDialog.value?.close();
-    refreshThreads();
   } catch (e) {
     error.value = (e as Error).message;
     deleteDialog.value?.close();
@@ -900,7 +969,7 @@ function socketSend(event: unknown) {
 }
 function stopTyping() {
   clearTimeout(typingTimer);
-  if (activeId.value)
+  if (activeId.value && lastTyping)
     socketSend({ type: "typing:stop", conversationId: activeId.value });
   lastTyping = 0;
 }
@@ -970,7 +1039,7 @@ function connect() {
   const generation = ++connectionGeneration;
   preferences.connection = "Connecting";
   socket = new WebSocket(
-    `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws`,
+    `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws?events=canonical`,
   );
   socket.onmessage = (event) => {
     if (stopped || generation !== connectionGeneration) return;
@@ -993,33 +1062,27 @@ function connect() {
       void client.invalidateQueries({ queryKey: ["messages"], type: "active" });
       hasConnected = true;
       markRead();
-    } else if (data.type === "message.created" && data.message) {
-      const parsed = messageResponseSchema.safeParse(data.message);
-      if (!parsed.success) return;
-      const message = parsed.data;
+    } else if (data.type === "message.created") {
+      const message = data.message;
       const shouldScroll = nearBottom();
       mergeMessage(message);
       notifyMessage(message);
       pending.value = pending.value.filter(
         (m) => m.clientMessageId !== message.clientMessageId,
       );
-      refreshThreads();
+      updateThreadPreview(message);
       if (message.conversationId === activeId.value) {
         if (shouldScroll) void bottom();
         else newMessages.value++;
       }
-    } else if (
-      (data.type === "message:updated" || data.type === "message:deleted") &&
-      data.message
-    ) {
-      const parsed = messageResponseSchema.safeParse(data.message);
-      if (!parsed.success) return;
-      mergeMessage(parsed.data);
+    } else if (data.type === "message:updated" || data.type === "message:deleted") {
+      const message = data.message;
+      mergeMessage(message, "updated");
+      updateThreadPreview(message, "updated");
       if (data.type === "message:deleted") {
-        unreadMessages.value.delete(parsed.data.id);
-        if (notification.value?.id === parsed.data.id) notification.value = undefined;
+        unreadMessages.value.delete(message.id);
+        if (notification.value?.id === message.id) notification.value = undefined;
       }
-      refreshThreads();
     } else if (data.type === "message:read" && data.sequence !== undefined) {
       const receipts = liveReceipts.value.get(data.conversationId) ?? new Map<string, number>();
       receipts.set(data.userId, Math.max(receipts.get(data.userId) ?? 0, data.sequence));
@@ -1099,7 +1162,7 @@ watch(
 );
 watch(activeId, (_id, old) => {
   clearActiveNotifications();
-  if (old) socketSend({ type: "typing:stop", conversationId: old });
+  if (old && lastTyping) socketSend({ type: "typing:stop", conversationId: old });
   emojiOpen.value = false;
   stickersOpen.value = false;
   reactionTarget.value = "";
@@ -1168,6 +1231,7 @@ window.addEventListener("online", resumeConnection);
 window.addEventListener("offline", offlineConnection);
 document.addEventListener("visibilitychange", resumeConnection);
 onUnmounted(() => {
+  clearAvatarPreview();
   disconnect();
   window.removeEventListener("online", resumeConnection);
   window.removeEventListener("offline", offlineConnection);
@@ -1911,29 +1975,46 @@ onUnmounted(() => {
         </section>
       </template>
     </AccountSettings>
-    <dialog ref="avatarDialog" class="modal avatar-dialog" aria-labelledby="avatar-dialog-title">
+    <dialog ref="avatarDialog" class="modal avatar-dialog" aria-labelledby="avatar-dialog-title"
+      @close="clearAvatarPreview" @cancel="avatarSaving && $event.preventDefault()"
+    >
       <header>
         <h2 id="avatar-dialog-title">Profile picture</h2>
-        <button type="button" class="icon-button" aria-label="Close profile picture picker" @click="avatarDialog?.close()">
+        <button type="button" class="icon-button" aria-label="Close profile picture picker" :disabled="avatarSaving" @click="avatarDialog?.close()">
           <X :size="18" />
         </button>
       </header>
-      <input ref="avatarInput" hidden type="file" accept="image/*" @change="uploadAvatar" />
-      <button type="button" class="button button-dark upload-profile-photo" :disabled="avatarSaving" @click="avatarInput?.click()">
+      <input ref="avatarInput" hidden type="file" accept="image/*" @change="previewAvatar" />
+      <div v-if="avatarPreview" class="avatar-preview">
+        <img :src="avatarPreview.url" alt="Profile picture preview" />
+        <div class="avatar-preview-actions">
+          <button type="button" class="button button-dark" :disabled="avatarSaving || avatarPreparing" @click="saveProfilePhoto">
+            Save photo
+          </button>
+          <button type="button" class="button button-outline" :disabled="avatarSaving || avatarPreparing" @click="avatarInput?.click()">
+            Choose another
+          </button>
+          <button type="button" class="text-button" :disabled="avatarSaving" @click="clearAvatarPreview(); avatarError = ''">
+            Discard preview
+          </button>
+        </div>
+      </div>
+      <button v-else type="button" class="button button-dark upload-profile-photo" :disabled="avatarSaving || avatarPreparing" @click="avatarInput?.click()">
         <ImagePlus :size="18" aria-hidden="true" /> Upload photo
       </button>
-      <div class="profile-avatar-options" role="group" aria-label="Profile pictures" :aria-busy="avatarSaving">
+      <div v-if="!avatarPreview" class="profile-avatar-options" role="group" aria-label="Profile pictures" :aria-busy="avatarSaving">
         <button v-for="avatar in profileAvatars" :key="avatar.url" type="button"
-          :aria-pressed="me.data.value?.avatarUrl === avatar.url" :disabled="avatarSaving" @click="saveAvatar(avatar.url)">
+          :aria-pressed="me.data.value?.avatarUrl === avatar.url" :disabled="avatarSaving || avatarPreparing" @click="saveAvatar(avatar.url)">
           <ProfileAvatar :name="avatar.name" :url="avatar.url" />
           <span>{{ avatar.name }}</span>
           <Check v-if="me.data.value?.avatarUrl === avatar.url" class="profile-avatar-selected" :size="14" aria-hidden="true" />
         </button>
       </div>
       <p v-if="avatarError" class="error" role="alert">{{ avatarError }}</p>
-      <p v-if="avatarSaving" role="status">Saving profile picture…</p>
-      <button v-if="me.data.value?.avatarUrl" type="button" class="button button-outline"
-        :disabled="avatarSaving" @click="saveAvatar(null)">Use initials</button>
+      <p v-if="avatarPreparing" role="status">Preparing photo…</p>
+      <p v-else-if="avatarSaving" role="status">Saving profile picture…</p>
+      <button v-if="!avatarPreview && me.data.value?.avatarUrl" type="button" class="button button-outline"
+        :disabled="avatarSaving || avatarPreparing" @click="saveAvatar(null)">Use initials</button>
     </dialog>
     <dialog
       ref="newChatDialog"
@@ -2045,6 +2126,10 @@ onUnmounted(() => {
 
 <style scoped>
 .upload-profile-photo { min-height: 44px; margin-bottom: 1rem; }
+.avatar-preview { display: grid; justify-items: center; gap: 1rem; }
+.avatar-preview img { width: 8rem; height: 8rem; border-radius: 50%; object-fit: cover; }
+.avatar-preview-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.avatar-preview-actions button { min-height: 44px; }
 .seen-receipt { display: inline-flex; align-items: center; gap: .2rem; font-weight: 650; }
 .notification-prompt {
   display: flex;

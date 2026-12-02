@@ -4,6 +4,7 @@ import { Bell, ShieldCheck, SlidersHorizontal, UserRound, X } from "lucide-vue-n
 import { emailSchema, userResponseSchema, type User } from "@chat/contracts";
 import { api } from "../api";
 import { usePreferences } from "../state";
+import ProfileAvatar from "./ProfileAvatar.vue";
 import NameCrown from "./NameCrown.vue";
 import ThemePicker from "./ThemePicker.vue";
 
@@ -143,13 +144,16 @@ const changePassword = () => run(async () => {
     </form>
 
     <form v-if="section === 'profile'" @submit.prevent="saveProfile">
-      <h3>@{{ user.username }}<NameCrown :username="user.username" /></h3>
+      <div class="profile-picture-setting">
+        <ProfileAvatar class="settings-avatar" :name="user.displayName ?? user.username" :url="user.avatarUrl" />
+        <div>
+          <h3>@{{ user.username }}<NameCrown :username="user.username" /></h3>
+          <button type="button" class="text-button" @click="emit('avatar')">Change profile picture</button>
+        </div>
+      </div>
       <label>Display name <input v-model="displayName" required maxlength="80" autocomplete="nickname" /></label>
       <label>Bio <textarea v-model="bio" maxlength="500" rows="2" /></label>
-      <div class="account-actions">
-        <button class="button button-dark" :disabled="busy">Save profile</button>
-        <button type="button" class="text-button" @click="emit('avatar')">Change profile picture</button>
-      </div>
+      <button class="button button-dark" :disabled="busy">Save profile</button>
     </form>
 
     <slot v-if="section === 'notifications'" name="notifications" />
@@ -254,6 +258,8 @@ const changePassword = () => run(async () => {
 .account-settings section + section { border-top: 1px solid var(--line); padding-top: 1rem; }
 .account-settings summary { cursor: pointer; }
 .account-settings button { justify-self: start; }
-.account-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.profile-picture-setting { display: flex; align-items: center; gap: .75rem; }
+.settings-avatar { width: 3.75rem; height: 3.75rem; border-radius: 50%; background: var(--soft); }
+.profile-picture-setting button { min-height: 44px; }
 .account-settings > [role] { margin-top: .75rem; }
 </style>

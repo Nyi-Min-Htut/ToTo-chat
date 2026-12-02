@@ -74,7 +74,10 @@ export const conversationResponseSchema = z.object({
   name: z.nullish(z.string()),
   peer: userResponseSchema,
   updatedAt: date,
-  lastMessage: z.nullish(z.object({ content: z.string(), senderId: objectId, createdAt: z.optional(date) })),
+  lastSequence: z.optional(z.int().check(z.nonnegative())),
+  lastMessage: z.nullish(z.object({
+    content: z.string(), senderId: objectId, createdAt: z.optional(date), messageId: z.optional(objectId),
+  })),
   participants: z.optional(z.array(z.object({ userId: objectId, lastReadSequence: z.optional(z.int().check(z.nonnegative())) }))),
 });
 export const messageResponseSchema = z.object({

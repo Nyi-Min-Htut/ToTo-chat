@@ -23,7 +23,7 @@ let session: any;
 let peerLookups = 0;
 let databaseReady = true;
 const peer = { ...account, _id: new ObjectId(), username: 'peer' };
-const threads = Array.from({ length: 50 }, () => ({ _id: new ObjectId(), type: 'direct', name: null, avatarUrl: null, participants: [account, peer].map(user => ({ userId: user._id, joinedAt: new Date(), lastReadAt: null })), createdBy: account._id, createdAt: new Date(), updatedAt: new Date() }));
+const threads = Array.from({ length: 50 }, () => ({ _id: new ObjectId(), type: 'direct', name: null, avatarUrl: null, participants: [account, peer].map(user => ({ userId: user._id, joinedAt: new Date(), lastReadAt: null })), createdBy: account._id, createdAt: new Date(), updatedAt: new Date(), sequence: 0 }));
 const cursor = { sort() { return this; }, limit() { return this; }, toArray: async () => threads };
 mock.module('../apps/api/src/database', () => ({
   db: { collection: () => ({ deleteOne: async () => ({ deletedCount: 0 }) }), command: async () => {
@@ -69,9 +69,9 @@ const child = combined ? undefined : Bun.spawn(command, {
 });
 const sockets: WebSocket[] = [];
 function assert(value: unknown, label: string) { if (!value) throw new Error(label); console.log(`PASS ${label}`); }
-function ready(access: string, from = origin) {
+function ready(access: string, from = origin, events = '') {
   return new Promise<WebSocket>((resolve, reject) => {
-    const socket = new WebSocket(`ws://localhost:${port}/api/ws`, { headers: { Origin: from, Cookie: `${cookieName}=${access}` } });
+    const socket = new WebSocket(`ws://localhost:${port}/api/ws${events}`, { headers: { Origin: from, Cookie: `${cookieName}=${access}` } });
     sockets.push(socket);
     const timer = setTimeout(() => { socket.close(); reject(new Error('Socket handshake timed out')); }, 5000);
     socket.onmessage = event => { if (JSON.parse(String(event.data)).type === 'ready') { clearTimeout(timer); resolve(socket); } };
@@ -103,6 +103,30 @@ try {
   const list = await responseList.json() as any[];
   assert(responseList.ok && list.length === 50 && peerLookups === 1 && list[0].peer.username === 'peer', '50 conversations use one peer-profile lookup');
   const socket = await ready(tokens.accessToken);
+  const compactSocket = await ready(tokens.accessToken, origin, '?events=canonical');
+  const collectEvents = (target: WebSocket) => new Promise<string[]>((resolve, reject) => {
+    const types: string[] = [];
+    const timer = setTimeout(() => reject(new Error('Message delivery timed out')), 3000);
+    target.onmessage = event => {
+      const { type } = JSON.parse(String(event.data));
+      if (type === 'pong') {
+        clearTimeout(timer);
+        resolve(types);
+      } else {
+        types.push(type);
+      }
+    };
+  });
+  const legacyEvents = collectEvents(socket);
+  const compactEvents = collectEvents(compactSocket);
+  const { presence } = await import('../apps/api/src/realtime');
+  const audience = [account._id.toHexString()];
+  presence.broadcast(audience, { type: 'message:new' });
+  presence.broadcast(audience, { type: 'message.created' });
+  presence.broadcast(audience, { type: 'pong' });
+  assert((await legacyEvents).join() === 'message:new,message.created', 'legacy sockets receive both message event names');
+  assert((await compactEvents).join() === 'message.created', 'web sockets can opt into a single message frame');
+  compactSocket.close();
   assert(socket.readyState === WebSocket.OPEN, 'API accepts authenticated WebSocket on the web origin');
   const pong = new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('No pong')), 3000);

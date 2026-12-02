@@ -53,7 +53,12 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
       try {
         const { user, sessionId } = await authenticateSession(ws.data.request);
         const userId = user._id.toHexString();
-        const connection = presence.connect(userId, (event) => ws.send(event));
+        const compactEvents = new URL(ws.data.request.url).searchParams.get("events") === "canonical";
+        const connection = presence.connect(userId, event => {
+          if (compactEvents && event && typeof event === "object" && "type" in event && event.type === "message:new")
+            return;
+          ws.send(event);
+        });
         const timer = setInterval(async () => {
           try {
             await authenticate(ws.data.request);
