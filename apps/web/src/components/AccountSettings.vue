@@ -1,8 +1,20 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
-import { X } from "lucide-vue-next";
+import { Bell, ShieldCheck, SlidersHorizontal, UserRound, X } from "lucide-vue-next";
 import { emailSchema, userResponseSchema, type User } from "@chat/contracts";
 import { api } from "../api";
+import { usePreferences } from "../state";
+import NameCrown from "./NameCrown.vue";
+import ThemePicker from "./ThemePicker.vue";
+
+const preferences = usePreferences();
+const sections = [
+  { id: "profile", label: "Profile", icon: UserRound },
+  { id: "notifications", label: "Alerts", icon: Bell },
+  { id: "chat", label: "Chat", icon: SlidersHorizontal },
+  { id: "account", label: "Account", icon: ShieldCheck },
+] as const;
+const section = ref<(typeof sections)[number]["id"]>("profile");
 
 const props = defineProps<{ user: User; verificationToken: string }>();
 const emit = defineEmits<{
@@ -25,7 +37,9 @@ const notice = ref("");
 const error = ref("");
 
 function open() {
+  if (props.verificationToken) section.value = "account";
   if (dialog.value?.open) return;
+  if (!props.verificationToken) section.value = "profile";
   displayName.value = props.user.displayName ?? props.user.username;
   bio.value = props.user.bio ?? "";
   notice.value = "";
@@ -108,15 +122,28 @@ const changePassword = () => run(async () => {
       <button class="icon-button" type="button" aria-label="Close settings" @click="dialog?.close()"><X :size="18" /></button>
     </header>
 
+    <nav class="settings-nav" aria-label="Settings sections">
+      <button
+        v-for="item in sections"
+        :key="item.id"
+        type="button"
+        :aria-pressed="section === item.id"
+        @click="section = item.id"
+      >
+        <component :is="item.icon" :size="17" aria-hidden="true" />
+        {{ item.label }}
+      </button>
+    </nav>
+
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <form v-if="verificationToken" @submit.prevent="verify">
+    <form v-if="section === 'account' && verificationToken" @submit.prevent="verify">
       <p>Confirm the email link for @{{ user.username }}.</p>
       <button class="button button-dark" :disabled="busy">Confirm email</button>
     </form>
 
-    <form @submit.prevent="saveProfile">
-      <h3>Profile</h3>
+    <form v-if="section === 'profile'" @submit.prevent="saveProfile">
+      <h3>@{{ user.username }}<NameCrown :username="user.username" /></h3>
       <label>Display name <input v-model="displayName" required maxlength="80" autocomplete="nickname" /></label>
       <label>Bio <textarea v-model="bio" maxlength="500" rows="2" /></label>
       <div class="account-actions">
@@ -125,7 +152,24 @@ const changePassword = () => run(async () => {
       </div>
     </form>
 
-    <section>
+    <slot v-if="section === 'notifications'" name="notifications" />
+
+    <section v-if="section === 'chat'">
+      <h3>Appearance</h3>
+      <ThemePicker />
+      <label class="setting-toggle">
+        <input v-model="preferences.motion" type="checkbox" />
+        Play interface animations
+      </label>
+      <h3>Composer</h3>
+      <label class="setting-toggle">
+        <input v-model="preferences.enterToSend" type="checkbox" />
+        Enter sends messages
+      </label>
+      <p class="setting-hint">With this off, Enter adds a new line. Use the send arrow when your message is ready.</p>
+    </section>
+
+    <section v-if="section === 'account'">
       <h3>Email</h3>
       <p>{{ user.email }} · {{ user.emailVerified ? "Verified" : "Unverified" }}</p>
       <template v-if="user.accountEmailEnabled">
@@ -142,9 +186,7 @@ const changePassword = () => run(async () => {
       <p v-else>Email delivery is currently unavailable.</p>
     </section>
 
-    <slot name="notifications" />
-
-    <section>
+    <section v-if="section === 'account'">
       <h3>Security</h3>
       <details>
         <summary>Change password</summary>
@@ -162,6 +204,40 @@ const changePassword = () => run(async () => {
 
 <style scoped>
 .account-settings { max-height: min(90dvh, 50rem); overflow-y: auto; }
+.settings-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .25rem;
+  padding: .25rem;
+  border-radius: 1rem;
+  background: var(--soft);
+}
+.settings-nav button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .25rem;
+  width: 100%;
+  min-height: 48px;
+  padding: .25rem;
+  border: 1px solid transparent;
+  border-radius: .75rem;
+  color: var(--muted);
+  font-size: .75rem;
+  cursor: pointer;
+}
+.settings-nav button[aria-pressed="true"] {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 650;
+}
+.settings-nav button:focus-visible { outline: 2px solid var(--accent); }
+.account-settings .setting-toggle { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.setting-hint { font-size: .875rem; color: var(--muted); }
+@media (max-width: 620px) {
+  .account-settings input:not([type="checkbox"]), .account-settings textarea { font-size: 16px; }
+}
 .account-settings form, .account-settings section { display: grid; gap: .7rem; margin-top: 1rem; }
 .account-settings label { display: grid; gap: .35rem; }
 .account-settings input:not([type="checkbox"]), .account-settings textarea {

@@ -8,6 +8,7 @@ import {
   ArrowDown,
   ArrowUpRight,
   Check,
+  CheckCheck,
   LogOut,
   MessageCircle,
   Plus,
@@ -54,6 +55,7 @@ import { api, ApiError } from "../api";
 import { useMessageSound } from "../message-sound";
 import { usePushNotifications } from "../push";
 import { usePreferences } from "../state";
+import NameCrown from "../components/NameCrown.vue";
 import AccountSettings from "../components/AccountSettings.vue";
 import AttachmentUploader from "../components/AttachmentUploader.vue";
 import MessageAttachment from "../components/MessageAttachment.vue";
@@ -757,6 +759,14 @@ async function send() {
   void bottom();
   await transmit(message);
 }
+function preserveComposerFocus(event: PointerEvent) {
+  if (event.button === 0 && document.activeElement === composer.value) event.preventDefault();
+}
+function onComposerEnter(event: KeyboardEvent) {
+  if (!preferences.enterToSend || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  void send();
+}
 function resizeComposer() {
   nextTick(() => {
     if (composer.value) {
@@ -848,7 +858,8 @@ function refreshThreads() {
 let stopped = true;
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
 let lastTyping = 0;
-let lastRead = "";
+const savedReads = new Map<string, number>();
+const savingReads = new Set<string>();
 const liveReceipts = ref(new Map<string, Map<string, number>>());
 function seenCount(message: Message) {
   if (active.value?.type === "vault") return 0;
@@ -882,14 +893,36 @@ function onDraftInput() {
   clearTimeout(typingTimer);
   typingTimer = setTimeout(stopTyping, 3000);
 }
-function markRead() {
-  if (document.hidden || !scroll.value || !nearBottom(24) || socket?.readyState !== WebSocket.OPEN) return;
+async function markRead() {
+  const conversationId = activeId.value;
+  const userId = me.data.value?.id;
+  if (!userId || !active.value || active.value.type === "vault" || document.hidden ||
+      !scroll.value || !nearBottom(24) || !navigator.onLine || savingReads.has(conversationId)) return;
+
+  const lastRead = Math.max(
+    savedReads.get(conversationId) ?? 0,
+    active.value.participants?.find(participant => participant.userId === userId)?.lastReadSequence ?? 0,
+  );
   const latest = displayed.value.filter(message =>
-    message.conversationId === activeId.value && message.sequence !== Number.MAX_SAFE_INTEGER,
+    message.conversationId === conversationId && message.senderId !== userId &&
+    message.sequence !== Number.MAX_SAFE_INTEGER,
   ).at(-1);
-  if (!latest || latest.id === lastRead) return;
-  socketSend({ type: "message:read", conversationId: latest.conversationId, messageId: latest.id });
-  lastRead = latest.id;
+  if (!latest || latest.sequence <= lastRead) return;
+
+  savingReads.add(conversationId);
+  try {
+    await api(`/conversations/${conversationId}/read`, {
+      method: "POST",
+      body: JSON.stringify({ messageId: latest.id }),
+    });
+    savedReads.set(conversationId, latest.sequence);
+  } catch {
+    // Try again on the next scroll, reconnect, or return to this chat.
+    return;
+  } finally {
+    savingReads.delete(conversationId);
+  }
+  if (!stopped && activeId.value === conversationId) void markRead();
 }
 function disconnect() {
   stopped = true;
@@ -934,7 +967,6 @@ function connect() {
       }
       void client.invalidateQueries({ queryKey: ["messages"], type: "active" });
       hasConnected = true;
-      lastRead = "";
       markRead();
     } else if (data.type === "message.created" && data.message) {
       const parsed = messageResponseSchema.safeParse(data.message);
@@ -1059,11 +1091,10 @@ watch(activeId, (_id, old) => {
   newMessages.value = 0;
   editing.value = undefined;
   replying.value = undefined;
-  lastRead = "";
   void bottom(false);
   resizeComposer();
 });
-watch(() => history.data.value?.items.at(0)?.id, () => {
+watch([() => active.value?.id, () => history.data.value?.items.at(-1)?.id], () => {
   if (nearBottom()) void bottom(false);
 }, { flush: "post" });
 watch(
@@ -1078,10 +1109,7 @@ function resumeConnection() {
     clearBackgroundNotifications();
     closeDesktopAlerts();
     clearActiveNotifications();
-    if (socket?.readyState === WebSocket.OPEN) {
-      lastRead = "";
-      markRead();
-    }
+    void markRead();
   }
   if (stopped || document.hidden || !navigator.onLine || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
   clearTimeout(reconnect);
@@ -1381,7 +1409,7 @@ onUnmounted(() => {
                 title="Online"
               ></i>
             </ProfileAvatar><span class="thread-info"
-              ><strong>{{ title(thread) }}</strong
+              ><strong>{{ title(thread) }}<NameCrown v-if="thread.type === 'direct'" :username="thread.peer.username" /></strong
               ><span>{{
                 thread.lastMessage && isRetained({ createdAt: thread.lastMessage.createdAt ?? thread.updatedAt })
                   ? (thread.lastMessage.senderId === me.data.value?.id
@@ -1455,7 +1483,7 @@ onUnmounted(() => {
         <button type="button" class="profile-avatar-button" aria-label="Change profile picture" @click="openAvatarPicker">
           <ProfileAvatar class="self-avatar" :name="me.data.value?.username ?? ''" :url="me.data.value?.avatarUrl" />
         </button>
-        <div><strong>{{ me.data.value?.displayName ?? me.data.value?.username }}</strong></div>
+        <div><strong>{{ me.data.value?.displayName ?? me.data.value?.username }}<NameCrown :username="me.data.value?.username" /></strong></div>
         <button class="icon-button" type="button" aria-label="Settings" title="Settings" @click="settings?.open()">
           <Settings :size="17" />
         </button>
@@ -1480,7 +1508,7 @@ onUnmounted(() => {
             <ArrowLeft :size="21" /></button
           ><ProfileAvatar class="small" :class="hue(title(active))" :name="title(active)" :url="active.type === 'direct' ? active.peer.avatarUrl : null" />
           <div>
-            <h2>{{ title(active) }}</h2>
+            <h2>{{ title(active) }}<NameCrown v-if="active.type === 'direct'" :username="active.peer.username" /></h2>
             <span class="recipient-status"
               ><template v-if="isTyping">{{
                 active.type === "group" ? "Someone is typing…" : "Typing…"
@@ -1630,6 +1658,7 @@ onUnmounted(() => {
                           class="spin"
                           aria-label="Sending" /></template
                       ><span v-else-if="message.senderId === me.data.value?.id && !message.deletedAt && seenCount(message)" class="seen-receipt">
+                        <CheckCheck :size="14" aria-hidden="true" />
                         {{ active.type === "group" ? `Seen by ${seenCount(message)}` : "Seen" }}
                       </span><Check
                         v-else-if="
@@ -1637,7 +1666,8 @@ onUnmounted(() => {
                           !message.deletedAt
                         "
                         :size="12"
-                        aria-label="Saved to server"
+                        aria-label="Sent"
+                        title="Sent"
                       />
                     </div>
                   </div>
@@ -1763,12 +1793,13 @@ onUnmounted(() => {
               rows="1"
               @input="onDraftInput"
               @paste="pasteFiles"
-              @keydown.enter.exact="
-                !$event.isComposing && ($event.preventDefault(), send())
-              "
+              :enterkeyhint="preferences.enterToSend ? 'send' : 'enter'"
+              @keydown.enter.exact="onComposerEnter"
               @keydown.esc="cancelContext"
             /><button
               class="send-button"
+              type="submit"
+              @pointerdown="preserveComposerFocus"
               :aria-label="editing ? 'Save edit' : 'Send message'"
               :disabled="!draft.trim() || busy"
             >
@@ -1779,7 +1810,7 @@ onUnmounted(() => {
             </button>
           </form>
           <div class="composer-caption">
-            <span
+            <span v-if="preferences.enterToSend"
               >Enter to {{ editing ? "save" : "send" }}
               <span class="caption-dot">·</span> Shift + Enter for a new
               line</span
@@ -1925,7 +1956,7 @@ onUnmounted(() => {
           @click="startChat(user)"
         >
           <ProfileAvatar :class="hue(user.username)" :name="user.username" :url="user.avatarUrl" /><span class="thread-info"
-            ><strong>{{ user.username }}</strong
+            ><strong>{{ user.username }}<NameCrown :username="user.username" /></strong>
             ><span>Start your conversation</span></span
           ><LoaderCircle
             v-if="starting === user.id"
@@ -1983,6 +2014,7 @@ onUnmounted(() => {
 <style src="./chat-layout.css"></style>
 
 <style scoped>
+.seen-receipt { display: inline-flex; align-items: center; gap: .2rem; font-weight: 650; }
 .notification-prompt {
   display: flex;
   gap: 10px;

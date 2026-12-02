@@ -17,5 +17,7 @@ export const usePreferences = defineStore('preferences', () => {
   watch(desktopNotifications, value => persist('desktop-notifications', value ? 'on' : 'off'));
   const messageSound = ref(saved("message-sound") === "on");
   watch(messageSound, value => persist("message-sound", value ? "on" : "off"));
-  return { messageSound, dark, color, motion, connection, desktopNotifications };
+  const enterToSend = ref(saved("enter-to-send") !== "off");
+  watch(enterToSend, value => persist("enter-to-send", value ? "on" : "off"));
+  return { enterToSend, messageSound, dark, color, motion, connection, desktopNotifications };
 });
