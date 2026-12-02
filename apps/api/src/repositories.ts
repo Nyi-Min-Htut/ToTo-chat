@@ -1,12 +1,14 @@
+import { profilePhotos } from "./profile-photo";
 import { newPasswordHash } from "./account";
 import { openText } from "./private-storage";
-import { ObjectId } from "mongodb";
+import { ObjectId, type ClientSession } from "mongodb";
 import { legoAvatars } from "@chat/contracts/avatars";
 import {
   contacts,
   conversations,
   messageCutoff,
   messages,
+  mongo,
   users,
   type Account,
   type Thread,
@@ -68,24 +70,30 @@ export const userRepository = {
     id: ObjectId,
     patch: Partial<Pick<Account, "displayName" | "avatarUrl" | "bio">>,
   ) {
-    const u = await users.findOneAndUpdate(
-      { _id: id },
-      {
-        $set: {
-          ...(patch.displayName !== undefined
-            ? { displayName: patch.displayName.trim() }
-            : {}),
-          ...(patch.avatarUrl !== undefined
-            ? { avatarUrl: patch.avatarUrl }
-            : {}),
-          ...(patch.bio !== undefined ? { bio: patch.bio } : {}),
-          updatedAt: new Date(),
+    async function update(session?: ClientSession) {
+      const u = await users.findOneAndUpdate(
+        { _id: id },
+        {
+          $set: {
+            ...(patch.displayName !== undefined
+              ? { displayName: patch.displayName.trim() }
+              : {}),
+            ...(patch.avatarUrl !== undefined
+              ? { avatarUrl: patch.avatarUrl }
+              : {}),
+            ...(patch.bio !== undefined ? { bio: patch.bio } : {}),
+            updatedAt: new Date(),
+          },
         },
-      },
-      { returnDocument: "after" },
-    );
-    if (!u) throw new HttpError(404, "User not found");
-    return publicUser(u);
+        { session, returnDocument: "after" },
+      );
+      if (!u) throw new HttpError(404, "User not found");
+      if (session) await profilePhotos.deleteOne({ _id: id }, { session });
+      return publicUser(u);
+    }
+    return patch.avatarUrl === undefined
+      ? update()
+      : mongo.withSession(session => session.withTransaction(() => update(session)));
   },
   async require(ids: ObjectId[]) {
     if (

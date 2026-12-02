@@ -90,6 +90,31 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     password: "secure-test-password-123",
   });
   let alice: any, bob: any, outsider: any, thread: string, messageId: string;
+  test("profile photo uploads require authentication and can be replaced with a preset", async () => {
+    const registration = await api("/auth/register", "POST", identity("photo_profile"));
+    expect(registration.status).toBe(201);
+    const { accessToken } = registration.data;
+    const photo = Bun.file(new URL("../../web/public/avatars/bear.jpg", import.meta.url));
+    const upload = (body: Blob | string, authorization?: string) => fetch(`${base}/api/users/me/avatar`, {
+      method: "POST",
+      headers: { "content-type": "image/jpeg", ...(authorization ? { authorization } : {}) },
+      body,
+    });
+    const authorization = `Bearer ${accessToken}`;
+    expect((await upload(photo)).status).toBe(401);
+    expect((await upload("invalid jpeg", authorization)).status).toBe(400);
+    const response = await upload(photo, authorization);
+    expect(response.status).toBe(200);
+    const user = userResponseSchema.parse(await response.json());
+    expect(user.avatarUrl).toContain(`/api/users/${user.id}/avatar/`);
+    const download = () => fetch(`${base}${user.avatarUrl}`, { headers: { authorization } });
+    const saved = await download();
+    expect(saved.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await saved.arrayBuffer())).toEqual(Buffer.from(await photo.arrayBuffer()));
+    const preset = await api("/users/me", "PATCH", { avatarUrl: "/avatars/bear.jpg" }, accessToken);
+    expect(preset.data.avatarUrl).toBe("/avatars/bear.jpg");
+    expect((await download()).status).toBe(404);
+  });
   test("email confirmation and password reset consume links and invalidate old sessions", async () => {
     const registration = await api("/auth/register", "POST", identity("account_recovery"));
     expect(registration.status).toBe(201);

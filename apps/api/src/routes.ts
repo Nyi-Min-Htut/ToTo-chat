@@ -22,6 +22,7 @@ import {
   serializeThread,
   serializeThreads,
 } from "./repositories";
+import { getProfilePhoto, uploadProfilePhoto } from "./profile-photo";
 import { changeMessage, history, sendMessage, reactToMessage } from "./messaging";
 import { presence, rateLimit } from "./realtime";
 import * as s from "./schemas";
@@ -199,6 +200,15 @@ export function createRoutes(
         transform: s.normalizeIdentity,
       },
     )
+    .post("/users/me/avatar", async ({ request }) => {
+      const user = await authenticate(request);
+      rateLimit(`profile-photo:${user._id}`, 10);
+      return uploadProfilePhoto(request, user._id);
+    }, { parse: "none" })
+    .get("/users/:userId/avatar/:version", async ({ request, params }) => {
+      await authenticate(request);
+      return getProfilePhoto(objectId(params.userId), params.version);
+    }, { params: s.strictObject({ userId: s.id, version: t.String({ format: "uuid" }) }) })
     .get(
       "/users/search",
       async ({ request, query }) =>

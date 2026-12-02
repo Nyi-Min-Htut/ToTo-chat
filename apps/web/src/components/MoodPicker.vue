@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from "vue";
-import { ChevronDown } from "lucide-vue-next";
+import { Smile } from "lucide-vue-next";
+import { usePreferences } from "../state";
 
-const moods = ["Angry", "Sad", "Calm", "Happy"] as const;
+const moods = [
+  { name: "Happy", emoji: "😊" },
+  { name: "Sad", emoji: "😢" },
+  { name: "Angry", emoji: "😠" },
+] as const;
 type Mood = typeof moods[number];
-const particleCounts: Record<Mood, number> = { Angry: 0, Sad: 72, Calm: 26, Happy: 64 };
+const particleCounts = { Angry: 0, Sad: 72, Happy: 64 };
+const emit = defineEmits<{ share: [message: string] }>();
+const preferences = usePreferences();
+const picker = ref<HTMLDetailsElement>();
+const trigger = ref<HTMLElement>();
 
-function makeParticles(mood: Mood) {
+function makeParticles(mood: Mood["name"]) {
   return Array.from({ length: particleCounts[mood] }, (_, i) => {
     const variation = ((i * 59) % 101) / 100;
     const depth = ((i * 23) % 97) / 96;
@@ -25,28 +34,31 @@ function makeParticles(mood: Mood) {
         "--phase": `-${variation * 2.5}s`,
         "--burst-delay": `${variation * 0.3 + (i >= 42 ? 0.7 : 0)}s`,
         "--rain-time": `${0.36 + variation * 0.35}s`,
-        "--wind-time": `${1.5 + variation * 1.45}s`,
         "--launch-x": `${direction * (13 + variation * 48)}vw`,
         "--launch-y": `-${13 + depth * 51}vh`,
         "--fall-y": `${12 + depth * 20}vh`,
         "--spin": `${direction * (110 + depth * 650)}deg`,
         "--hue": (i * 47 + 20) % 360,
-        "--leaf-hue": 48 + ((i * 47) % 68),
       },
     };
   });
 }
-const effect = ref<{ mood: Mood; id: number; particles: ReturnType<typeof makeParticles> }>();
+const effect = ref<{ mood: Mood["name"]; id: number; particles: ReturnType<typeof makeParticles> }>();
 let nextId = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-function choose(event: Event) {
-  const select = event.target as HTMLSelectElement;
-  const mood = moods.find(option => option === select.value);
-  select.value = "";
-  if (!mood) return;
+function close() {
+  if (!picker.value?.open) return;
+  picker.value.open = false;
+  trigger.value?.focus();
+}
+
+function choose(mood: Mood) {
+  close();
+  emit("share", `${mood.emoji} ${mood.name}`);
+  if (!preferences.motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   clearTimeout(timer);
-  effect.value = { mood, id: ++nextId, particles: makeParticles(mood) };
+  effect.value = { mood: mood.name, id: ++nextId, particles: makeParticles(mood.name) };
   timer = setTimeout(() => { effect.value = undefined; }, 3000);
 }
 
@@ -54,13 +66,14 @@ onUnmounted(() => clearTimeout(timer));
 </script>
 
 <template>
-  <label class="mood-picker" title="Play a mood effect">
-    <select aria-label="Play a mood effect" @change="choose">
-      <option value="" disabled selected>Mood</option>
-      <option v-for="mood in moods" :key="mood">{{ mood }}</option>
-    </select>
-    <ChevronDown :size="15" aria-hidden="true" />
-  </label>
+  <details ref="picker" class="mood-picker" @keydown.esc.stop="close">
+    <summary ref="trigger" aria-label="Share a mood"><Smile :size="18" aria-hidden="true" /> Mood</summary>
+    <div class="mood-options" role="group" aria-label="Share a mood">
+      <button v-for="mood in moods" :key="mood.name" type="button" @click="choose(mood)">
+        <span aria-hidden="true">{{ mood.emoji }}</span> {{ mood.name }}
+      </button>
+    </div>
+  </details>
   <Teleport to="body">
     <div v-if="effect" :key="effect.id" class="mood-effect" :data-mood="effect.mood" aria-hidden="true">
       <i
@@ -84,27 +97,49 @@ onUnmounted(() => clearTimeout(timer));
   flex: 0 0 auto;
   margin-inline-start: auto;
 }
-.mood-picker select {
-  appearance: none;
-  display: block;
+.mood-picker summary {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
   min-height: 44px;
-  padding: 0 29px 0 12px;
+  padding: 0 .65rem;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--soft);
   color: var(--text);
-  font-size: 16px;
   font-weight: 650;
   cursor: pointer;
+  list-style: none;
 }
-.mood-picker select:focus-visible { outline: 2px solid var(--accent); }
-.mood-picker svg {
+.mood-picker summary::-webkit-details-marker { display: none; }
+.mood-picker summary:focus-visible, .mood-options button:focus-visible { outline: 2px solid var(--accent); }
+.mood-options {
   position: absolute;
-  inset-inline-end: 9px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
+  z-index: 5;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  display: flex;
+  gap: .2rem;
+  padding: .35rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 7px 24px #0002;
 }
+.mood-options button {
+  display: grid;
+  place-items: center;
+  gap: .15rem;
+  min-width: 62px;
+  min-height: 52px;
+  padding: .25rem;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: .75rem;
+  cursor: pointer;
+}
+.mood-options button:hover { background: var(--soft); }
+.mood-options button span { font-size: 1.3rem; }
 .mood-effect {
   position: fixed;
   inset: 0;
@@ -175,29 +210,6 @@ onUnmounted(() => clearTimeout(timer));
   background: transparent;
   animation: splash var(--rain-time) var(--phase) infinite ease-out;
 }
-.mood-effect[data-mood="Calm"] {
-  background:
-    radial-gradient(ellipse at 5% 8%, #e0e7b25e, transparent 57%),
-    linear-gradient(105deg, #cde9a939, transparent 52%, #b1d3bd4f);
-}
-[data-mood="Calm"] i {
-  width: calc(24px * var(--size));
-  height: calc(13px * var(--size));
-  border-radius: 95% 5% 95% 12%;
-  background: linear-gradient(150deg, hsl(var(--leaf-hue) 46% 64%), hsl(var(--leaf-hue) 57% 28%));
-  box-shadow: 0 1px 2px #28523855;
-  animation: breeze var(--wind-time) var(--phase) infinite linear;
-}
-[data-mood="Calm"] i::after {
-  content: "";
-  position: absolute;
-  left: -12%;
-  right: 12%;
-  top: 52%;
-  height: 1px;
-  background: #f0f7cf88;
-  transform: rotate(-22deg);
-}
 .mood-effect[data-mood="Happy"] {
   background:
     radial-gradient(ellipse at 0% 82%, #ffbe5359, transparent 30%),
@@ -230,13 +242,6 @@ onUnmounted(() => clearTimeout(timer));
 @keyframes splash {
   from { transform: scale(0.25); opacity: 0.72; }
   to { transform: scale(1.65); opacity: 0; }
-}
-@keyframes breeze {
-  0% { transform: translate(-64vw, -8vh) rotate(-80deg); opacity: 0; }
-  25% { transform: translate(-25vw, 2vh) rotate(24deg) rotateY(45deg); opacity: var(--alpha); }
-  58% { transform: translate(12vw, -5vh) rotate(105deg) rotateY(-48deg); opacity: var(--alpha); }
-  84% { opacity: var(--alpha); }
-  100% { transform: translate(62vw, 11vh) rotate(240deg) rotateY(160deg); opacity: 0; }
 }
 @keyframes side-burst {
   0% { transform: translate(0, 0) rotate(0) scale(0.35); opacity: 0; animation-timing-function: ease-out; }

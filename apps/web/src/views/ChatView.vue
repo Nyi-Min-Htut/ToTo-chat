@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   Check,
   CheckCheck,
+  ImagePlus,
   LogOut,
   MessageCircle,
   Plus,
@@ -55,6 +56,8 @@ import { api, ApiError } from "../api";
 import { useMessageSound } from "../message-sound";
 import { usePushNotifications } from "../push";
 import { usePreferences } from "../state";
+import { prepareProfilePhoto } from "../profile-photo";
+import MoodPicker from "../components/MoodPicker.vue";
 import NameCrown from "../components/NameCrown.vue";
 import AccountSettings from "../components/AccountSettings.vue";
 import AttachmentUploader from "../components/AttachmentUploader.vue";
@@ -194,6 +197,7 @@ function saveAccount(user: User) {
   client.setQueryData(["me"], user);
 }
 const avatarDialog = ref<HTMLDialogElement>();
+const avatarInput = ref<HTMLInputElement>();
 const avatarSaving = ref(false);
 const avatarError = ref("");
 
@@ -202,22 +206,37 @@ function openAvatarPicker() {
   avatarDialog.value?.showModal();
 }
 
-async function saveAvatar(avatarUrl: string | null) {
+async function updateAvatar(update: () => Promise<User>) {
   if (avatarSaving.value) return;
   avatarSaving.value = true;
   avatarError.value = "";
   try {
-    const user = await api("/users/me", {
-      method: "PATCH",
-      body: JSON.stringify({ avatarUrl }),
-    }, userResponseSchema);
-    client.setQueryData(["me"], user);
+    client.setQueryData(["me"], await update());
     avatarDialog.value?.close();
   } catch (cause) {
     avatarError.value = cause instanceof Error ? cause.message : "Could not save your profile picture.";
   } finally {
     avatarSaving.value = false;
   }
+}
+
+function saveAvatar(avatarUrl: string | null) {
+  return updateAvatar(() => api("/users/me", {
+    method: "PATCH",
+    body: JSON.stringify({ avatarUrl }),
+  }, userResponseSchema));
+}
+
+function uploadAvatar(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  return updateAvatar(async () => api("/users/me/avatar", {
+    method: "POST",
+    headers: { "Content-Type": "image/jpeg" },
+    body: await prepareProfilePhoto(file),
+  }, userResponseSchema));
 }
 
 const signedIn = computed(() => !!me.data.value);
@@ -741,21 +760,27 @@ async function send() {
     }
     return;
   }
+  const text = draft.value.trim();
+  const replyTo = replying.value?.id;
+  draft.value = "";
+  replying.value = undefined;
+  stopTyping();
+  resizeComposer();
+  await sendText(text, replyTo);
+}
+async function sendText(text: string, replyTo?: string) {
+  if (!activeId.value || !me.data.value) return;
   const message: ChatMessage = {
     id: crypto.randomUUID(),
     clientMessageId: crypto.randomUUID(),
     conversationId: activeId.value,
     senderId: me.data.value.id,
-    text: draft.value.trim(),
+    text,
     sequence: Number.MAX_SAFE_INTEGER,
     createdAt: new Date().toISOString(),
-    replyTo: replying.value?.id,
+    replyTo,
   };
   pending.value.push(message);
-  draft.value = "";
-  replying.value = undefined;
-  stopTyping();
-  resizeComposer();
   void bottom();
   await transmit(message);
 }
@@ -1521,6 +1546,7 @@ onUnmounted(() => {
               ><template v-else>A little hello goes a long way</template></span
             >
           </div>
+          <MoodPicker v-if="active.type !== 'vault'" :key="active.id" @share="sendText" />
         </header>
         <div
           v-if="preferences.connection !== 'Connected'"
@@ -1892,6 +1918,10 @@ onUnmounted(() => {
           <X :size="18" />
         </button>
       </header>
+      <input ref="avatarInput" hidden type="file" accept="image/*" @change="uploadAvatar" />
+      <button type="button" class="button button-dark upload-profile-photo" :disabled="avatarSaving" @click="avatarInput?.click()">
+        <ImagePlus :size="18" aria-hidden="true" /> Upload photo
+      </button>
       <div class="profile-avatar-options" role="group" aria-label="Profile pictures" :aria-busy="avatarSaving">
         <button v-for="avatar in profileAvatars" :key="avatar.url" type="button"
           :aria-pressed="me.data.value?.avatarUrl === avatar.url" :disabled="avatarSaving" @click="saveAvatar(avatar.url)">
@@ -2014,6 +2044,7 @@ onUnmounted(() => {
 <style src="./chat-layout.css"></style>
 
 <style scoped>
+.upload-profile-photo { min-height: 44px; margin-bottom: 1rem; }
 .seen-receipt { display: inline-flex; align-items: center; gap: .2rem; font-weight: 650; }
 .notification-prompt {
   display: flex;

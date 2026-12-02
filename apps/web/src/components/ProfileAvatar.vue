@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { profileAvatars } from "@chat/contracts/avatars";
 
 const props = defineProps<{ name: string; url?: string | null }>();
-const picture = computed(() => profileAvatars.find(avatar => avatar.url === props.url)?.url);
+const uploadPath = /^\/api\/users\/[a-f0-9]{24}\/avatar\/[a-f0-9-]{36}$/i;
+const picture = computed(() => {
+  const url = props.url;
+  return url && uploadPath.test(url) ? url : profileAvatars.find(avatar => avatar.url === url)?.url;
+});
+const unavailable = ref(false);
+watch(picture, () => { unavailable.value = false; });
 </script>
 
 <template>
   <span class="avatar" aria-hidden="true">
-    <img v-if="picture" :src="picture" alt="" decoding="async" />
+    <img v-if="picture && !unavailable" :src="picture" alt="" decoding="async" @error="unavailable = true" />
     <template v-else>{{ name.slice(0, 1) }}</template>
     <slot />
   </span>
