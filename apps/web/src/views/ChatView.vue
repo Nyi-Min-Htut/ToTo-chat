@@ -60,7 +60,6 @@ import MessageAttachment from "../components/MessageAttachment.vue";
 import MessageSticker from "../components/MessageSticker.vue";
 import ProfileAvatar from "../components/ProfileAvatar.vue";
 import InstallButton from "../components/InstallButton.vue";
-import MoodPicker from "../components/MoodPicker.vue";
 import ThemePicker from "../components/ThemePicker.vue";
 import VoiceRecorder from "../components/VoiceRecorder.vue";
 import VoicePlayer from "../components/VoicePlayer.vue";
@@ -1278,7 +1277,6 @@ onUnmounted(() => {
         <RouterLink to="/" class="wordmark"
           ><span class="brand-symbol"><MessageCircle :size="17" /></span
           >TOTO<span class="brand-period">.</span></RouterLink>
-        <MoodPicker v-if="!active" />
         <a
           href="/guide.html"
           class="icon-button"
@@ -1303,6 +1301,24 @@ onUnmounted(() => {
           <Plus :size="20" />
         </button>
       </div>
+      <div v-if="pushConfigured && !pushEnabled && (pushSupported || pushNeedsInstall)" class="notification-prompt">
+        <Bell :size="19" aria-hidden="true" />
+        <div>
+          <strong>Message notifications</strong>
+          <p>{{ pushNeedsInstall ? "Install TOTO to get alerts on this device." : "Get alerts for new messages, even when TOTO is closed." }}</p>
+          <InstallButton v-if="pushNeedsInstall" />
+          <button
+            v-else
+            type="button"
+            class="button button-dark button-small"
+            :disabled="pushBusy || !pushReady"
+            @click="togglePush"
+          >
+            {{ pushBusy ? "Turning on…" : "Allow notifications" }}
+          </button>
+        </div>
+      </div>
+      <p v-if="pushFeedback" class="notification-prompt-status" role="status">{{ pushFeedback }}</p>
       <div class="search-box">
         <Search :size="16" /><input
           v-model="filter"
@@ -1408,20 +1424,20 @@ onUnmounted(() => {
         ></template>
       </div>
       <button type="button" class="device-bridge-button" :disabled="vaultBusy" @click="openVault"><Laptop :size="18" /><span><strong>My devices</strong><small>Phone ↔ laptop · your private space</small></span><ArrowUpRight :size="16" /></button>
-      <div class="install-row"><InstallButton /></div>
+      <div v-if="!pushConfigured || !pushNeedsInstall" class="install-row"><InstallButton /></div>
       <div class="list-preferences">
         <ThemePicker />
         <button
-          v-if="pushConfigured || desktopSupported"
+          v-if="!pushConfigured && desktopSupported"
           type="button"
           class="icon-button"
-          aria-label="Device notifications"
-          :title="(pushConfigured ? pushEnabled : desktopEnabled) ? 'Turn off device notifications' : 'Turn on device notifications'"
-          :aria-pressed="pushConfigured ? pushEnabled : desktopEnabled"
-          :disabled="pushConfigured ? pushBusy || (!pushReady && !pushNeedsInstall) : requestingPermission"
-          @click="pushConfigured ? togglePush() : toggleDesktopNotifications()"
+          aria-label="Desktop notifications"
+          :title="desktopEnabled ? 'Turn off desktop notifications' : 'Turn on desktop notifications'"
+          :aria-pressed="desktopEnabled"
+          :disabled="requestingPermission"
+          @click="toggleDesktopNotifications"
         >
-          <Bell v-if="pushConfigured ? pushEnabled : desktopEnabled" :size="17" />
+          <Bell v-if="desktopEnabled" :size="17" />
           <BellOff v-else :size="17" />
         </button>
         <button
@@ -1434,7 +1450,7 @@ onUnmounted(() => {
           <Sparkles :size="17" />
         </button>
       </div>
-      <p v-if="pushFeedback || desktopStatus" class="desktop-notification-status" role="status">{{ pushFeedback || desktopStatus }}</p>
+      <p v-if="desktopStatus" class="desktop-notification-status" role="status">{{ desktopStatus }}</p>
       <footer class="list-footer">
         <button type="button" class="profile-avatar-button" aria-label="Change profile picture" @click="openAvatarPicker">
           <ProfileAvatar class="self-avatar" :name="me.data.value?.username ?? ''" :url="me.data.value?.avatarUrl" />
@@ -1477,7 +1493,6 @@ onUnmounted(() => {
               ><template v-else>A little hello goes a long way</template></span
             >
           </div>
-          <MoodPicker :key="active.id" />
         </header>
         <div
           v-if="preferences.connection !== 'Connected'"
@@ -1812,18 +1827,12 @@ onUnmounted(() => {
       <template #notifications>
         <section class="notification-settings">
           <h3>Notifications</h3>
-          <label class="sound-toggle">
-            <input v-model="preferences.messageSound" type="checkbox" />
-            Play a sound while TOTO is open
-          </label>
-          <button v-if="preferences.messageSound" type="button" class="text-button" @click="previewMessageSound">
-            Preview sound
-          </button>
-          <p v-if="soundFeedback" role="status">{{ soundFeedback }}</p>
-          <p v-if="pushConfigured">Device alerts can appear when TOTO is in the background. Your phone controls the alert sound.</p>
+          <p v-if="pushFeedback" role="status">{{ pushFeedback }}</p>
+          <p v-else-if="pushConfigured && pushEnabled">Message notifications are on for this device.</p>
+          <p v-else-if="pushConfigured">Get alerts for new messages, even when TOTO is closed.</p>
           <p v-else>Background alerts are unavailable on this server.</p>
-          <InstallButton />
-          <p v-if="pushConfigured && pushNeedsInstall">Open TOTO from your Home Screen to turn on device alerts.</p>
+          <InstallButton v-if="pushNeedsInstall" />
+          <p v-if="pushConfigured && pushNeedsInstall">Open TOTO from your Home Screen to allow notifications.</p>
           <p v-else-if="pushConfigured && !pushSupported">Open the HTTPS site in a browser that supports push notifications.</p>
           <button
             v-else-if="pushConfigured"
@@ -1832,9 +1841,16 @@ onUnmounted(() => {
             :disabled="pushBusy || !pushReady"
             @click="togglePush"
           >
-            {{ pushEnabled ? "Turn off device alerts" : "Turn on device alerts" }}
+            {{ pushEnabled ? "Turn off notifications" : "Allow notifications" }}
           </button>
-          <p v-if="pushFeedback" role="status">{{ pushFeedback }}</p>
+          <label class="sound-toggle">
+            <input v-model="preferences.messageSound" type="checkbox" />
+            Play a sound while TOTO is open
+          </label>
+          <button v-if="preferences.messageSound" type="button" class="text-button" @click="previewMessageSound">
+            Preview sound
+          </button>
+          <p v-if="soundFeedback" role="status">{{ soundFeedback }}</p>
         </section>
       </template>
     </AccountSettings>
@@ -1967,6 +1983,21 @@ onUnmounted(() => {
 <style src="./chat-layout.css"></style>
 
 <style scoped>
+.notification-prompt {
+  display: flex;
+  gap: 10px;
+  margin: 0 18px 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--soft);
+  color: var(--text);
+}
+.notification-prompt > svg { flex-shrink: 0; color: var(--accent); }
+.notification-prompt strong { font-size: .875rem; }
+.notification-prompt p { margin: 3px 0 8px; font-size: .8125rem; color: var(--muted); }
+.notification-prompt .button { min-height: 44px; white-space: normal; }
+.notification-prompt-status { margin: 0 18px 10px; color: var(--muted); font-size: .8125rem; }
 .notification-settings {
   display: grid;
   gap: .7rem;

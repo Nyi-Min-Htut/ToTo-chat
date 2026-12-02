@@ -67,7 +67,7 @@ export function usePushNotifications(signedIn: Readonly<Ref<boolean>>) {
       if (permission !== "granted") {
         feedback.value = permission === "denied"
           ? "Allow notifications for TOTO in your device or browser settings."
-          : "Tap Turn on device alerts and choose Allow.";
+          : "Tap Allow notifications again and choose Allow.";
         return;
       }
       const applicationServerKey = Uint8Array.from(
@@ -81,6 +81,7 @@ export function usePushNotifications(signedIn: Readonly<Ref<boolean>>) {
       const { endpoint, keys } = subscription.toJSON();
       await api("/push", { method: "POST", body: JSON.stringify({ endpoint, keys }) });
       status.value = { ...current, enabled: true };
+      feedback.value = "Message notifications are on for this device.";
     } catch {
       feedback.value = Notification.permission === "denied"
         ? "Allow notifications for TOTO in your device or browser settings."
