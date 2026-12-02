@@ -61,6 +61,15 @@ export function usePushNotifications(signedIn: Readonly<Ref<boolean>>) {
         await subscription?.unsubscribe();
         return;
       }
+      const permission = Notification.permission === "default"
+        ? await Notification.requestPermission()
+        : Notification.permission;
+      if (permission !== "granted") {
+        feedback.value = permission === "denied"
+          ? "Allow notifications for TOTO in your device or browser settings."
+          : "Tap Turn on device alerts and choose Allow.";
+        return;
+      }
       const applicationServerKey = Uint8Array.from(
         atob(current.publicKey.replace(/-/g, "+").replace(/_/g, "/")),
         character => character.charCodeAt(0),
@@ -81,5 +90,5 @@ export function usePushNotifications(signedIn: Readonly<Ref<boolean>>) {
     }
   }
 
-  return { ready: computed(() => !!registration.value), configured: computed(() => !!status.value?.publicKey), needsInstall, enabled, busy, feedback, toggle };
+  return { supported, ready: computed(() => !!registration.value), configured: computed(() => !!status.value?.publicKey), needsInstall, enabled, busy, feedback, toggle };
 }

@@ -13,3 +13,12 @@ jobs:
       - run: bun run check
       - run: bun test
       - run: bun run build
+      - run: bun run test:realtime --combined
+      - run: bun run test:realtime --production
+      - name: Build the deployment image and test its web proxy
+        run: |
+          docker build --tag chat-deploy-check .
+          container_id=$(docker create chat-deploy-check)
+          trap 'docker rm "$container_id" >/dev/null' EXIT
+          docker cp "$container_id:/usr/local/bin/gather-web" "$RUNNER_TEMP/gather-web"
+          GATHER_WEB_BIN="$RUNNER_TEMP/gather-web" bun run test:realtime --production

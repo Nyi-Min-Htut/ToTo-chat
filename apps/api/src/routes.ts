@@ -18,22 +18,32 @@ import {
   contactRepository,
   conversationRepository,
   objectId,
+  requireMember,
   serializeThread,
   serializeThreads,
 } from "./repositories";
 import { changeMessage, history, sendMessage, reactToMessage } from "./messaging";
-import { presence } from "./realtime";
+import { presence, rateLimit } from "./realtime";
 import * as s from "./schemas";
 import { beginUpload, putChunk, finishUpload, cancelUpload, downloadFile } from "./files";
 import { sendVoice, getVoice } from "./voice";
 import { logError } from "./log";
 import { pushStatus, removePushSubscriptions, savePushSubscription } from "./push";
+import {
+  accountTokenPattern, confirmAccountEmail, replacePassword, requestPasswordReset,
+  requireAccountMail, resetPassword, sendAccountLink, validateAccountEmail,
+} from "./account";
+
+const emailInput = t.String({ format: "email", maxLength: 254 });
+const newPassword = t.String({ minLength: 12, maxLength: 128 });
+const currentPassword = t.String({ minLength: 1, maxLength: 128 });
+const accountToken = t.String({ pattern: accountTokenPattern });
 // Match registration's Argon2id settings so unknown accounts still pay the same verification cost.
 const dummyHash = "$argon2id$v=19$m=65536,t=3,p=1$YBNZE/PUJD9smgJDoiTDTe0FC+g7GccJnfLZCEXG1FE$4e06IrUBA4MmUxP807ucB7ngtuvWw7k5SWlzdejjhao";
 let activePasswordOperations = 0;
 async function withPasswordBudget<T>(operation: () => Promise<T>): Promise<T> {
   if (activePasswordOperations >= 2)
-    throw new HttpError(429, "Too many sign-in or registration requests. Try again shortly.");
+    throw new HttpError(429, "Too many password requests. Try again shortly.");
   activePasswordOperations++;
   try {
     return await operation();
@@ -51,7 +61,7 @@ export function createRoutes(
       async ({ request, body, set }) => {
         const input = registerSchema.parse(body);
         const user = await withPasswordBudget(() => userRepository.register(input));
-        const tokens = await createSession(user._id);
+        const tokens = await createSession(user);
         set.headers["set-cookie"] = cookies(tokens);
         set.status = 201;
         return { ...publicUser(user), ...(browserSession(request) ? {} : tokens), user: publicUser(user) };
@@ -69,7 +79,7 @@ export function createRoutes(
         ));
         if (!user || !valid)
           throw new HttpError(401, "Invalid username, email, or password");
-        const tokens = await createSession(user._id);
+        const tokens = await createSession(user);
         set.headers["set-cookie"] = cookies(tokens);
         return { ...publicUser(user), ...(browserSession(request) ? {} : tokens), user: publicUser(user) };
       },
@@ -92,6 +102,50 @@ export function createRoutes(
         ),
       },
     )
+    .post("/auth/forgot-password", ({ body }) => {
+      const email = validateAccountEmail(body.email);
+      requireAccountMail();
+      void requestPasswordReset(email).catch(error => {
+        if (!(error instanceof HttpError)) logError("api.account", "request-reset", error);
+      });
+      return { ok: true };
+    }, { body: s.strictObject({ email: emailInput }), transform: s.normalizeIdentity })
+    .post("/auth/reset-password", async ({ body }) => {
+      const userId = await withPasswordBudget(() => resetPassword(body.token, body.password));
+      closeSessions?.(userId);
+      return { ok: true };
+    }, { body: s.strictObject({ token: accountToken, password: newPassword }) })
+    .post("/auth/email-verification", async ({ request }) => {
+      const user = await authenticate(request);
+      if (!user.emailVerifiedAt) await sendAccountLink(user, "emailChallenge", user.email);
+      return { ok: true };
+    })
+    .post("/auth/email-verification/confirm", async ({ request, body }) =>
+      publicUser(await confirmAccountEmail(await authenticate(request), body.token)),
+    { body: s.strictObject({ token: accountToken }) })
+    .post("/auth/change-email", async ({ request, body }) => {
+      const email = validateAccountEmail(body.email);
+      const user = await authenticate(request);
+      requireAccountMail();
+      rateLimit(`account-email:${user._id}`, 5, 60_000);
+      if (email === user.email) throw new HttpError(400, "Enter a different email address");
+      const valid = await withPasswordBudget(() => Bun.password.verify(body.currentPassword, user.passwordHash));
+      if (!valid) throw new HttpError(400, "Current password is incorrect");
+      await sendAccountLink(user, "emailChallenge", email);
+      return { ok: true };
+    }, { body: s.strictObject({ email: emailInput, currentPassword }), transform: s.normalizeIdentity })
+    .post("/auth/change-password", async ({ request, body, set }) => {
+      const user = await authenticate(request);
+      rateLimit(`account-password:${user._id}`, 5, 60_000);
+      const userId = await withPasswordBudget(async () => {
+        if (!await Bun.password.verify(body.currentPassword, user.passwordHash))
+          throw new HttpError(400, "Current password is incorrect");
+        return replacePassword(user, body.password);
+      });
+      closeSessions?.(userId);
+      set.headers["set-cookie"] = cookies(null);
+      return { ok: true };
+    }, { body: s.strictObject({ currentPassword, password: newPassword }) })
     .post("/auth/logout", async ({ request, set }) => {
       const { user, sessionId } = await authenticateSession(request);
       await revoke(user._id, request);
@@ -255,7 +309,6 @@ export function createRoutes(
       "/conversations/:conversationId",
       async ({ request, params }) => {
         const me = await authenticate(request);
-        const { requireMember } = await import("./repositories");
         return serializeThread(
           await requireMember(objectId(params.conversationId), me._id),
           me._id,
@@ -288,16 +341,13 @@ export function createRoutes(
     )
     .post(
       "/conversations/:conversationId/read",
-      async ({ request, params }) => {
+      async ({ request, params, body }) => {
         const me = await authenticate(request);
+        const thread = await requireMember(objectId(params.conversationId), me._id);
         const result = await conversationRepository.read(
-          objectId(params.conversationId),
+          thread,
           me._id,
-        );
-        const { requireMember } = await import("./repositories");
-        const thread = await requireMember(
-          objectId(params.conversationId),
-          me._id,
+          body?.messageId ? objectId(body.messageId) : undefined,
         );
         presence.broadcast(
           thread.participants.map((p) => p.userId.toHexString()),
@@ -305,7 +355,7 @@ export function createRoutes(
         );
         return result;
       },
-      { params: s.conversationParams },
+      { params: s.conversationParams, body: t.Optional(s.strictObject({ messageId: s.id })) },
     )
     .post(
       "/conversations/:conversationId/participants",

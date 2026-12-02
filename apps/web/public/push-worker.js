@@ -6,12 +6,19 @@ self.addEventListener("push", event => {
     // A malformed payload can still open the inbox.
   }
   if (!/^[a-f0-9]{24}$/.test(conversationId ?? "")) conversationId = undefined;
-  event.waitUntil(self.registration.showNotification("TOTO", {
-    body: "You have a new message.",
-    icon: "/gather-192.png",
-    tag: conversationId ? `toto-${conversationId}` : "toto-inbox",
-    data: { conversationId },
-  }));
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const chatOpen = windows.some(client =>
+      client.visibilityState === "visible" && new URL(client.url).pathname === "/app",
+    );
+    await self.registration.showNotification("TOTO", {
+      body: "You have a new message.",
+      icon: "/gather-192.png",
+      tag: conversationId ? `toto-${conversationId}` : "toto-inbox",
+      data: { conversationId },
+      ...(chatOpen ? { silent: true } : {}),
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", event => {

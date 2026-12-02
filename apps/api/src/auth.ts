@@ -61,7 +61,8 @@ export async function authenticateSession(request: Request) {
   });
   const user =
     session && (await users.findOne({ _id: session.userId, isActive: true }));
-  if (!user) throw new HttpError(401, "Please sign in");
+  if (!user || user.credentialVersion !== session?.credentialVersion)
+    throw new HttpError(401, "Please sign in");
   return { user, sessionId: new ObjectId(p.sid) };
 }
 async function sign(
@@ -84,15 +85,17 @@ async function sign(
     .sign(key(kind));
 }
 export async function createSession(
-  userId: ObjectId,
+  user: Account,
   deviceName: string | null = null,
 ) {
+  const userId = user._id;
   const sid = new ObjectId();
   const refreshToken = await sign(userId, sid, "refresh");
   await sessions.insertOne({
     _id: sid,
     userId,
     refreshTokenHash: hash(refreshToken),
+    ...(user.credentialVersion ? { credentialVersion: user.credentialVersion } : {}),
     deviceName,
     expiresAt: new Date(Date.now() + duration(config.JWT_REFRESH_EXPIRES_IN)),
     revokedAt: null,
@@ -114,6 +117,7 @@ export async function rotate(token: string) {
       _id: new ObjectId(p.sid),
       userId: user._id,
       refreshTokenHash: hash(token),
+      credentialVersion: user.credentialVersion ?? { $exists: false },
       revokedAt: null,
       expiresAt: { $gt: now },
     },
@@ -173,6 +177,8 @@ export const publicUser = (u: Account) => ({
   id: u._id.toHexString(),
   username: u.username,
   email: u.email,
+  emailVerified: !!u.emailVerifiedAt,
+  accountEmailEnabled: !!config.RESEND_API_KEY,
   displayName: u.displayName,
   avatarUrl: u.avatarUrl,
   bio: u.bio,

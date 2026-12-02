@@ -99,7 +99,8 @@ export const socketEvent = t.Union([
     content: text,
   }),
   strictObject({ type: t.Literal("message:delete"), messageId: id }),
-  ...(["message:read", "typing:start", "typing:stop"] as const).map((type) =>
+  strictObject({ type: t.Literal("message:read"), conversationId: id, messageId: t.Optional(id) }),
+  ...(["typing:start", "typing:stop"] as const).map((type) =>
     strictObject({ type: t.Literal(type), conversationId: id }),
   ),
   strictObject({ type: t.Literal("ping") }),

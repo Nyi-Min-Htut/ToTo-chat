@@ -115,7 +115,7 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
             if (event.type === "message:read")
               presence.broadcast(audience, {
                 type: "message:read",
-                ...(await conversationRepository.read(id, me._id)),
+                ...(await conversationRepository.read(thread, me._id, event.messageId ? objectId(event.messageId) : undefined)),
               });
             else
               presence.type(
@@ -197,44 +197,37 @@ export function createApp(serveStatic?: (pathname: string, method: string) => Pr
       const ip = server?.requestIP(request)?.address ?? "local";
       try {
         rateLimit(`http:${ip}`, 300);
-        if (/\/auth\/(login|register|refresh)$/.test(path))
+        if (/\/auth\/(login|register|refresh|forgot-password|reset-password)$/.test(path))
           rateLimit(`auth:${ip}`, 30);
       } catch {
         throw new HttpError(429, "Too many requests");
       }
     })
     .onError(({ error, code, set, request }) => {
-      const status =
-        error instanceof HttpError
-          ? error.status
-          : databaseUnavailable(error)
-            ? 503
-            : (error as { code?: number }).code === 11000
-              ? 409
-              : code === "VALIDATION" ||
-                  code === "PARSE" ||
-                  error instanceof $ZodError
-                ? 400
-                : code === "NOT_FOUND"
-                  ? 404
-                  : 500;
+      let status = 500;
+      let message = "Internal server error";
+      if (error instanceof HttpError) {
+        status = error.status;
+        message = status < 500 || status === 503 ? error.message : message;
+      } else if (error instanceof Error && error.message === "RATE_LIMIT") {
+        status = 429;
+        message = "Too many requests";
+      } else if (databaseUnavailable(error)) {
+        status = 503;
+        message = "The database is temporarily unavailable. Please try again shortly.";
+      } else if ((error as { code?: number }).code === 11000) {
+        status = 409;
+        message = "Email, username, or identifier already exists";
+      } else if (code === "VALIDATION" || code === "PARSE" || error instanceof $ZodError) {
+        status = 400;
+        message = "Invalid request fields";
+      } else if (code === "NOT_FOUND") {
+        status = 404;
+        message = error instanceof Error ? error.message : "Request failed";
+      }
       logError("api.http", "request", error, { status, method: request.method });
       set.status = status;
-      return {
-        error:
-          status === 503
-            ? "The database is temporarily unavailable. Please try again shortly."
-            : status === 500
-              ? "Internal server error"
-              : status === 409
-                ? "Email, username, or identifier already exists"
-                : status === 400
-                  ? "Invalid request fields"
-                  : error instanceof Error
-                    ? error.message
-                    : "Request failed",
-        code: status,
-      };
+      return { error: message, code: status };
     })
     .get("/", () => ({ service: "chat-api", readiness: "/health/ready" }))
     .get("/health", async () => {

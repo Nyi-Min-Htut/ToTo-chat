@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, shallowRef, triggerRef, watch, watchEffect } from "vue";
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, shallowRef, triggerRef, toRef, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
@@ -28,6 +28,7 @@ import {
   Laptop,
   Bell,
   BellOff,
+  Settings,
 } from "lucide-vue-next";
 import {
   serverEventSchema,
@@ -50,8 +51,10 @@ import {
   profileAvatars,
 } from "@chat/contracts";
 import { api, ApiError } from "../api";
+import { useMessageSound } from "../message-sound";
 import { usePushNotifications } from "../push";
 import { usePreferences } from "../state";
+import AccountSettings from "../components/AccountSettings.vue";
 import AttachmentUploader from "../components/AttachmentUploader.vue";
 import MessageAttachment from "../components/MessageAttachment.vue";
 import MessageSticker from "../components/MessageSticker.vue";
@@ -161,6 +164,16 @@ type Page = {
   hasMore: boolean;
 };
 const preferences = usePreferences();
+const messageSound = useMessageSound(toRef(preferences, "messageSound"));
+const soundFeedback = ref("");
+async function previewMessageSound() {
+  soundFeedback.value = "";
+  try {
+    await messageSound.preview();
+  } catch {
+    soundFeedback.value = "Could not play the message sound on this device.";
+  }
+}
 const client = useQueryClient();
 const route = useRoute();
 const router = useRouter();
@@ -169,6 +182,16 @@ const me = useQuery({
   queryFn: () => api<User>("/auth/me", {}, userResponseSchema),
   retry: false,
 });
+const settings = ref<InstanceType<typeof AccountSettings>>();
+const verificationToken = ref(new URLSearchParams(route.hash.slice(1)).get("verify") ?? "");
+watch(() => route.hash, hash => {
+  if (!hash.startsWith("#verify=")) return;
+  verificationToken.value = new URLSearchParams(hash.slice(1)).get("verify") ?? "";
+  void router.replace({ path: route.path, query: route.query, hash: "" });
+}, { immediate: true });
+function saveAccount(user: User) {
+  client.setQueryData(["me"], user);
+}
 const avatarDialog = ref<HTMLDialogElement>();
 const avatarSaving = ref(false);
 const avatarError = ref("");
@@ -198,7 +221,7 @@ async function saveAvatar(avatarUrl: string | null) {
 
 const signedIn = computed(() => !!me.data.value);
 const {
-  configured: pushConfigured, needsInstall: pushNeedsInstall, ready: pushReady,
+  supported: pushSupported, configured: pushConfigured, needsInstall: pushNeedsInstall, ready: pushReady,
   enabled: pushEnabled, busy: pushBusy, feedback: pushFeedback, toggle: togglePush,
 } = usePushNotifications(signedIn);
 const threads = useQuery({
@@ -301,7 +324,10 @@ function clearBackgroundNotifications() {
 function notifyMessage(message: Message) {
   if (!me.data.value || message.senderId === me.data.value.id) return;
   if (!isRetained(message)) return;
-  if (!document.hidden && message.conversationId === activeId.value) return;
+  if (!document.hidden) {
+    messageSound.play();
+    if (message.conversationId === activeId.value) return;
+  }
   if (unreadMessages.value.has(message.id)) return;
   const { conversationId, createdAt } = message;
   unreadMessages.value.set(message.id, { conversationId, createdAt });
@@ -509,9 +535,14 @@ async function submitAuth() {
       },
       browserAuthResponseSchema,
     );
+    const newAccount = register.value;
     password.value = "";
     client.setQueryData(["me"], result.user);
     await router.replace("/app");
+    if (newAccount && result.user.accountEmailEnabled) {
+      await nextTick();
+      settings.value?.open();
+    }
   } catch (e) {
     authError.value = (e as Error).message;
   } finally {
@@ -525,16 +556,16 @@ function switchAuth() {
 async function logout() {
   try {
     await api("/auth/logout", { method: "POST" });
-    disconnect();
-    client.clear();
-    pending.value = [];
-    older.value = [];
-    draft.value = "";
-    await router.replace("/app");
-    location.reload();
+    await finishSignOut();
   } catch (e) {
     error.value = (e as Error).message;
   }
+}
+async function finishSignOut() {
+  disconnect();
+  client.clear();
+  await router.replace("/app");
+  location.reload();
 }
 async function openNew() {
   searchError.value = "";
@@ -606,24 +637,20 @@ async function bottom(smooth = true) {
       : "instant",
   });
   newMessages.value = 0;
+  markRead();
 }
 function onScroll() {
-  if (
-    scroll.value &&
-    scroll.value.scrollHeight -
-      scroll.value.scrollTop -
-      scroll.value.clientHeight <
-      100
-  )
-    newMessages.value = 0;
+  if (!nearBottom()) return;
+  newMessages.value = 0;
+  markRead();
 }
-function nearBottom() {
+function nearBottom(distance = 130) {
   return (
     !scroll.value ||
     scroll.value.scrollHeight -
       scroll.value.scrollTop -
       scroll.value.clientHeight <
-      130
+      distance
   );
 }
 function mergeMessage(message: ChatMessage, reactionsOnly = false) {
@@ -822,7 +849,16 @@ function refreshThreads() {
 let stopped = true;
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
 let lastTyping = 0;
-let lastRead = 0;
+let lastRead = "";
+const liveReceipts = ref(new Map<string, Map<string, number>>());
+function seenCount(message: Message) {
+  if (active.value?.type === "vault") return 0;
+  const receipts = liveReceipts.value.get(message.conversationId);
+  return active.value?.participants?.filter(participant =>
+    participant.userId !== message.senderId &&
+    Math.max(participant.lastReadSequence ?? 0, receipts?.get(participant.userId) ?? 0) >= message.sequence
+  ).length ?? 0;
+}
 const remoteTypingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 function socketSend(event: unknown) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
@@ -848,10 +884,13 @@ function onDraftInput() {
   typingTimer = setTimeout(stopTyping, 3000);
 }
 function markRead() {
-  if (!document.hidden && activeId.value && Date.now() - lastRead > 1500) {
-    socketSend({ type: "message:read", conversationId: activeId.value });
-    lastRead = Date.now();
-  }
+  if (document.hidden || !scroll.value || !nearBottom(24) || socket?.readyState !== WebSocket.OPEN) return;
+  const latest = displayed.value.filter(message =>
+    message.conversationId === activeId.value && message.sequence !== Number.MAX_SAFE_INTEGER,
+  ).at(-1);
+  if (!latest || latest.id === lastRead) return;
+  socketSend({ type: "message:read", conversationId: latest.conversationId, messageId: latest.id });
+  lastRead = latest.id;
 }
 function disconnect() {
   stopped = true;
@@ -896,7 +935,7 @@ function connect() {
       }
       void client.invalidateQueries({ queryKey: ["messages"], type: "active" });
       hasConnected = true;
-      lastRead = 0;
+      lastRead = "";
       markRead();
     } else if (data.type === "message.created" && data.message) {
       const parsed = messageResponseSchema.safeParse(data.message);
@@ -912,7 +951,6 @@ function connect() {
       if (message.conversationId === activeId.value) {
         if (shouldScroll) void bottom();
         else newMessages.value++;
-        markRead();
       }
     } else if (
       (data.type === "message:updated" || data.type === "message:deleted") &&
@@ -926,6 +964,10 @@ function connect() {
         if (notification.value?.id === parsed.data.id) notification.value = undefined;
       }
       refreshThreads();
+    } else if (data.type === "message:read" && data.sequence !== undefined) {
+      const receipts = liveReceipts.value.get(data.conversationId) ?? new Map<string, number>();
+      receipts.set(data.userId, Math.max(receipts.get(data.userId) ?? 0, data.sequence));
+      liveReceipts.value.set(data.conversationId, receipts);
     } else if (data.type === "presence:online" && data.userId) {
       online.value = new Set([...online.value, data.userId]);
     } else if (data.type === "presence:offline" && data.userId) {
@@ -1018,11 +1060,13 @@ watch(activeId, (_id, old) => {
   newMessages.value = 0;
   editing.value = undefined;
   replying.value = undefined;
-  lastRead = 0;
-  markRead();
+  lastRead = "";
   void bottom(false);
   resizeComposer();
 });
+watch(() => history.data.value?.items.at(0)?.id, () => {
+  if (nearBottom()) void bottom(false);
+}, { flush: "post" });
 watch(
   () => history.isPending.value,
   (value) => {
@@ -1036,7 +1080,7 @@ function resumeConnection() {
     closeDesktopAlerts();
     clearActiveNotifications();
     if (socket?.readyState === WebSocket.OPEN) {
-      lastRead = 0;
+      lastRead = "";
       markRead();
     }
   }
@@ -1113,6 +1157,7 @@ onUnmounted(() => {
       <section class="auth-card">
         <div class="auth-card-top">
           <h2>{{ register ? "Create your account" : "Welcome back" }}</h2>
+          <p v-if="verificationToken">Sign in to confirm your email address.</p>
           <p v-if="register">You’ll get a LEGO-style profile picture you can change anytime.</p>
         </div>
         <p
@@ -1199,6 +1244,7 @@ onUnmounted(() => {
             }}<ArrowUpRight v-if="!busy" :size="18" />
           </button>
         </form>
+        <p v-if="!register" class="auth-switch"><RouterLink to="/account/recover">Forgot password?</RouterLink></p>
         <p class="auth-switch">
           {{
             register ? "Already part of the conversation?" : "New around here?"
@@ -1393,7 +1439,10 @@ onUnmounted(() => {
         <button type="button" class="profile-avatar-button" aria-label="Change profile picture" @click="openAvatarPicker">
           <ProfileAvatar class="self-avatar" :name="me.data.value?.username ?? ''" :url="me.data.value?.avatarUrl" />
         </button>
-        <div><strong>{{ me.data.value?.username }}</strong></div>
+        <div><strong>{{ me.data.value?.displayName ?? me.data.value?.username }}</strong></div>
+        <button class="icon-button" type="button" aria-label="Settings" title="Settings" @click="settings?.open()">
+          <Settings :size="17" />
+        </button>
         <button
           class="icon-button"
           aria-label="Sign out"
@@ -1565,7 +1614,9 @@ onUnmounted(() => {
                           :size="11"
                           class="spin"
                           aria-label="Sending" /></template
-                      ><Check
+                      ><span v-else-if="message.senderId === me.data.value?.id && !message.deletedAt && seenCount(message)" class="seen-receipt">
+                        {{ active.type === "group" ? `Seen by ${seenCount(message)}` : "Seen" }}
+                      </span><Check
                         v-else-if="
                           message.senderId === me.data.value?.id &&
                           !message.deletedAt
@@ -1748,6 +1799,45 @@ onUnmounted(() => {
         </button>
       </div>
     </section>
+    <AccountSettings
+      v-if="me.data.value"
+      ref="settings"
+      :user="me.data.value"
+      :verification-token="verificationToken"
+      @saved="saveAccount"
+      @verified="verificationToken = ''"
+      @signed-out="finishSignOut"
+      @avatar="openAvatarPicker"
+    >
+      <template #notifications>
+        <section class="notification-settings">
+          <h3>Notifications</h3>
+          <label class="sound-toggle">
+            <input v-model="preferences.messageSound" type="checkbox" />
+            Play a sound while TOTO is open
+          </label>
+          <button v-if="preferences.messageSound" type="button" class="text-button" @click="previewMessageSound">
+            Preview sound
+          </button>
+          <p v-if="soundFeedback" role="status">{{ soundFeedback }}</p>
+          <p v-if="pushConfigured">Device alerts can appear when TOTO is in the background. Your phone controls the alert sound.</p>
+          <p v-else>Background alerts are unavailable on this server.</p>
+          <InstallButton />
+          <p v-if="pushConfigured && pushNeedsInstall">Open TOTO from your Home Screen to turn on device alerts.</p>
+          <p v-else-if="pushConfigured && !pushSupported">Open the HTTPS site in a browser that supports push notifications.</p>
+          <button
+            v-else-if="pushConfigured"
+            type="button"
+            class="button button-dark"
+            :disabled="pushBusy || !pushReady"
+            @click="togglePush"
+          >
+            {{ pushEnabled ? "Turn off device alerts" : "Turn on device alerts" }}
+          </button>
+          <p v-if="pushFeedback" role="status">{{ pushFeedback }}</p>
+        </section>
+      </template>
+    </AccountSettings>
     <dialog ref="avatarDialog" class="modal avatar-dialog" aria-labelledby="avatar-dialog-title">
       <header>
         <h2 id="avatar-dialog-title">Profile picture</h2>
@@ -1877,6 +1967,16 @@ onUnmounted(() => {
 <style src="./chat-layout.css"></style>
 
 <style scoped>
+.notification-settings {
+  display: grid;
+  gap: .7rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.notification-settings h3, .notification-settings p { margin: 0; }
+.notification-settings .sound-toggle { display: flex; align-items: center; gap: .5rem; }
+.notification-settings button { justify-self: start; }
 .unread-badge {
   display: table;
   margin: 4px 0 0 auto;

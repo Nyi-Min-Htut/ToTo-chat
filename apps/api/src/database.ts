@@ -15,12 +15,22 @@ export const mongo = new MongoClient(config.MONGODB_URI, {
   socketTimeoutMS: config.NODE_ENV === "development" ? 30_000 : 15_000,
 });
 export const db = mongo.db(config.MONGODB_DATABASE);
+export interface AccountChallenge {
+  digest: string;
+  email: string;
+  expiresAt: Date;
+  sentAt: Date;
+}
 export interface Account {
   _id: ObjectId;
   fileBytes?: number;
   username: string;
   email: string;
   passwordHash: string;
+  credentialVersion?: string;
+  emailVerifiedAt?: Date;
+  emailChallenge?: AccountChallenge;
+  resetChallenge?: AccountChallenge;
   displayName: string;
   avatarUrl: string | null;
   bio: string | null;
@@ -33,6 +43,7 @@ export interface Session {
   _id: ObjectId;
   userId: ObjectId;
   refreshTokenHash: string;
+  credentialVersion?: string;
   deviceName: string | null;
   expiresAt: Date;
   revokedAt: Date | null;
@@ -43,7 +54,7 @@ export interface Thread {
   type: "direct" | "group" | "vault";
   name: string | null;
   avatarUrl: string | null;
-  participants: { userId: ObjectId; joinedAt: Date; lastReadAt: Date | null }[];
+  participants: { userId: ObjectId; joinedAt: Date; lastReadAt: Date | null; lastReadSequence?: number }[];
   participantKey: string | null;
   createdBy: ObjectId;
   lastMessage?: {

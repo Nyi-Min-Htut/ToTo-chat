@@ -3,6 +3,8 @@ import { ConfigurationError } from "./log";
 
 const configSchema = z.object({
   FILE_ENCRYPTION_KEY: z.optional(z.string().check(z.regex(/^[a-fA-F0-9]{64}$/))),
+  RESEND_API_KEY: z.optional(z.string().check(z.minLength(1))),
+  ACCOUNT_EMAIL_FROM: z.optional(z.string().check(z.minLength(1))),
   SERVE_WEB: z._default(z.enum(["true", "false"]), "false"),
   VAPID_PUBLIC_KEY: z.optional(z.string().check(z.regex(/^[A-Za-z0-9_-]{87}$/))),
   VAPID_PRIVATE_KEY: z.optional(z.string().check(z.regex(/^[A-Za-z0-9_-]{43}$/))),
@@ -28,6 +30,8 @@ if (!parsed.success) {
   );
 }
 export const config = parsed.data;
+if (Boolean(config.RESEND_API_KEY) !== Boolean(config.ACCOUNT_EMAIL_FROM))
+  throw new ConfigurationError("Configure RESEND_API_KEY and ACCOUNT_EMAIL_FROM together");
 const vapid = [config.VAPID_PUBLIC_KEY, config.VAPID_PRIVATE_KEY, config.VAPID_SUBJECT];
 if (vapid.some(Boolean) && !vapid.every(Boolean))
   throw new ConfigurationError("Configure VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT together");

@@ -18,12 +18,17 @@ const router = createRouter({
       component: () => import("./views/ChatView.vue"),
       meta: { title: "Messages — TOTO" },
     },
+    ...["recover", "reset"].map(action => ({
+      path: `/account/${action}`,
+      component: () => import("./views/PasswordRecoveryView.vue"),
+      meta: { title: "Account recovery — TOTO" },
+    })),
     { path: "/chat", redirect: "/app" },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
   scrollBehavior(to, from) {
     if (to.path !== from.path) return { top: 0 };
-    if (to.hash) return { el: to.hash, behavior: "smooth" };
+    if (to.hash && !to.hash.includes("=")) return { el: to.hash, behavior: "smooth" };
   },
 });
 router.afterEach((to) => {

@@ -58,7 +58,7 @@ Connect the same GitHub repository and branch to two services in the same Railwa
 | Railway setting | `chat-api` service | `web` service |
 | --- | --- | --- |
 | Start Command | Clear the override to use the Dockerfile default | Clear the override to select `gather-web` via `API_PROXY_TARGET` |
-| Healthcheck Path | `/health/ready` | `/api/v1/health` |
+| Healthcheck Path | `/health/ready` | `/health/ready` |
 | Public Networking | Optional | Generate a Railway domain or attach your custom domain |
 
 1. In `chat-api` variables set `PORT=3001`, `HOST=::` for Railway private networking, and `FRONTEND_URL=https://<your-web-domain>`. Set `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `FILE_ENCRYPTION_KEY`. Generate a new encryption key with `openssl rand -hex 32` for a fresh deployment. Retain the existing key when reusing a database that already contains encrypted uploads.
@@ -67,7 +67,9 @@ Connect the same GitHub repository and branch to two services in the same Railwa
 
 The default container command selects the compiled Go web proxy when `API_PROXY_TARGET` is set and `SERVE_WEB` is disabled. For an existing web service with a custom Bun Start Command, clear that override or set it to `gather-web`, then deploy the updated Dockerfile. Keep the service's existing domain and target port. The production image ships the built app and proxy. For local use without Docker, run `bun --smol apps/web/serve.mjs` after building the site.
 
-If the web domain displays a Railway 502 page, check the web Start Command, domain target port, and the `Web frontend listening` line in Deploy Logs. The web domain's `/health/live` checks the frontend listener. If it returns 200 but `/api/v1/health` returns a JSON 502, check the API service's private domain, listening port, and `HOST`. On the API domain, `/health/ready` verifies database access.
+Set Railway's **Healthcheck Path** before deploying. Railway uses it to keep the previous deployment active until the replacement is ready. In either layout, `GET /health/ready` verifies database access. In split mode it also verifies that the web proxy can reach the API over the private network. A `503` means the deployment is still unready. [Railway healthchecks](https://docs.railway.com/deployments/healthchecks)
+
+If the web domain displays a Railway 502 page, check the Start Command, make sure the domain target port matches `PORT`, and look for the listening message in Deploy Logs. If `/health/live` returns 200 but `/health/ready` returns 503 in split mode, check the API's own `/health/ready`, private domain, listening port, and `HOST`.
 
 In Railway, open the service's deployment and check **Build Logs** for image build failures and **Deploy Logs** for runtime errors. Structured runtime entries include `module` and `event` for API startup, HTTP, WebSocket, media, and frontend proxy failures. Filter by a module with a query such as `@module:web.proxy`. Browser-only failures can be inspected in the browser developer tools.
 
@@ -337,6 +339,8 @@ Failed WebSocket upgrades now verify the HTTP session and use the existing rotat
 
 Deploy the latest API and web builds to your HTTPS site. Generate one VAPID key pair with `bunx web-push generate-vapid-keys`. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (a `mailto:` contact address) on the API service, then restart it. Keep the same keys across deploys and store the private key in the server environment.
 
-On iPhone or iPad, add TOTO to the Home Screen from Safari and sign in from the Home Screen icon. On Android, open TOTO in Chrome or install it from the browser. In the conversation list, tap the bell beside the theme picker and allow notifications. Enable notifications separately on each device. Background delivery requires an active sign-in session.
+On iPhone or iPad (16.4 or later), open TOTO in Safari. Tap Share, choose Add to Home Screen, and enable Open as Web App if shown. Launch TOTO from the new icon and sign in. In TOTO, open Settings → Notifications → Turn on device alerts and tap Allow. In iOS Settings → Notifications → TOTO, enable the Lock Screen and Banners alerts you want. Enable Sounds if the option appears, and check Silent Mode and Focus.
 
-Lock the phone or leave TOTO, then send it a message from a different account. The system notification should open the conversation when tapped. Lock-screen and banner visibility follow the phone's notification settings.
+On Android, open the HTTPS site in Chrome. Installation from Chrome’s menu is optional. In TOTO, open Settings → Notifications → Turn on device alerts and tap Allow. If Chrome has blocked the site, open Chrome Settings → Site settings → Notifications. For sound or pop-up banners, long-press a TOTO notification and open its settings. Choose Default or Alerting and turn on Pop on screen if offered. Check notification volume and Do Not Disturb.
+
+Enable device alerts separately on each phone. Background delivery requires an active sign-in session. The phone controls the background alert sound. For an in-app chime, turn on Play a sound while TOTO is open and tap Preview sound. To test a background alert, lock the phone and have a second account send a message. Tapping the alert opens the conversation.

@@ -8,18 +8,18 @@ export const stickerSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("giphy"), id: z.string().check(z.regex(/^[a-zA-Z0-9]{1,80}$/)) }),
 ]);
 export type Sticker = z.infer<typeof stickerSchema>;
-const email = z.pipe(z.string().check(z.trim(), z.toLowerCase()), z.email().check(z.maxLength(254)));
+export const emailSchema = z.pipe(z.string().check(z.trim(), z.toLowerCase()), z.email().check(z.maxLength(254)));
 const username = z.string().check(z.trim(), z.toLowerCase(), z.minLength(3), z.maxLength(30), z.regex(/^[a-z0-9_]+$/));
 const identifier = z.string().check(
   z.trim(),
   z.toLowerCase(),
   z.refine(
-    (value) => email.safeParse(value).success || username.safeParse(value).success,
+    (value) => emailSchema.safeParse(value).success || username.safeParse(value).success,
     "Enter a valid username or email address",
   ),
 );
 export const registerSchema = z.strictObject({
-  email,
+  email: emailSchema,
   username,
   password: z.string().check(z.minLength(12), z.maxLength(128)),
   displayName: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(80))),
@@ -29,7 +29,7 @@ export const loginSchema = z.pipe(
   z.union([
     z.strictObject({ identifier, password }),
     z.strictObject({ username, password }),
-    z.strictObject({ email, password }),
+    z.strictObject({ email: emailSchema, password }),
   ]),
   z.transform((input) => ({
     identifier:
@@ -54,6 +54,8 @@ export const userResponseSchema = z.object({
   id: objectId,
   username: z.string().check(z.minLength(1)),
   email: z.optional(z.email()),
+  emailVerified: z.optional(z.boolean()),
+  accountEmailEnabled: z.optional(z.boolean()),
   displayName: z.optional(z.string()),
   avatarUrl: z.nullish(z.string()),
   bio: z.nullish(z.string()),
@@ -73,7 +75,7 @@ export const conversationResponseSchema = z.object({
   peer: userResponseSchema,
   updatedAt: date,
   lastMessage: z.nullish(z.object({ content: z.string(), senderId: objectId, createdAt: z.optional(date) })),
-  participants: z.optional(z.array(z.object({ userId: objectId }))),
+  participants: z.optional(z.array(z.object({ userId: objectId, lastReadSequence: z.optional(z.int().check(z.nonnegative())) }))),
 });
 export const messageResponseSchema = z.object({
   id: objectId,
@@ -138,6 +140,7 @@ export const serverEventSchema = z.discriminatedUnion("type", [
     userId: objectId,
     conversationId: objectId,
     readAt: date,
+    sequence: z.optional(z.int().check(z.nonnegative())),
   }),
   z.object({ type: z.literal("pong") }),
   z.object({

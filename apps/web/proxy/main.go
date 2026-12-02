@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -50,9 +51,13 @@ func main() {
 				request.SetURL(target)
 				request.Out.URL.RawQuery = request.In.URL.RawQuery
 			},
-			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 				log.Printf("Web upstream request failed (%T)", err)
-				apiError(w, http.StatusBadGateway, "The API upstream is unavailable")
+				status := http.StatusBadGateway
+				if r.URL.Path == "/health/ready" {
+					status = http.StatusServiceUnavailable
+				}
+				apiError(w, status, "The API upstream is unavailable")
 			},
 		}
 	} else if os.Getenv("NODE_ENV") == "production" {
@@ -71,7 +76,18 @@ func main() {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
-			if path == "/api" || strings.HasPrefix(path, "/api/") {
+			readiness := path == "/health/ready"
+			if readiness {
+				if r.Method != http.MethodGet {
+					w.Header().Set("Allow", "GET")
+					w.WriteHeader(http.StatusMethodNotAllowed)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				defer cancel()
+				r = r.WithContext(ctx)
+			}
+			if readiness || path == "/api" || strings.HasPrefix(path, "/api/") {
 				if upstream == nil {
 					apiError(w, http.StatusServiceUnavailable, "The API upstream is not configured")
 					return

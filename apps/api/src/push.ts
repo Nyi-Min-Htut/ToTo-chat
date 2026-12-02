@@ -55,7 +55,15 @@ export async function notifyNewMessage(recipients: ObjectId[], conversationId: s
     { $match: { userId: { $in: recipients } } },
     { $lookup: { from: "sessions", localField: "sessionId", foreignField: "_id", as: "session" } },
     { $match: { session: { $elemMatch: { revokedAt: null, expiresAt: { $gt: new Date() } } } } },
-    { $unset: "session" },
+    { $lookup: { from: "users", localField: "userId", foreignField: "_id", as: "account" } },
+    { $match: {
+      "account.isActive": true,
+      $expr: { $eq: [
+        { $ifNull: [{ $arrayElemAt: ["$session.credentialVersion", 0] }, null] },
+        { $ifNull: [{ $arrayElemAt: ["$account.credentialVersion", 0] }, null] },
+      ] },
+    } },
+    { $unset: ["session", "account"] },
   ]);
   const options = { vapidDetails, TTL: 300, timeout: 5000, urgency: "high" as const };
   async function deliver(subscription: StoredSubscription) {

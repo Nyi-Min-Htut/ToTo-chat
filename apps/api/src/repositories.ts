@@ -1,3 +1,4 @@
+import { newPasswordHash } from "./account";
 import { openText } from "./private-storage";
 import { ObjectId } from "mongodb";
 import { legoAvatars } from "@chat/contracts/avatars";
@@ -5,6 +6,7 @@ import {
   contacts,
   conversations,
   messageCutoff,
+  messages,
   users,
   type Account,
   type Thread,
@@ -27,11 +29,7 @@ export const userRepository = {
       _id: new ObjectId(),
       email: input.email.trim().toLowerCase(),
       username: input.username.trim().toLowerCase(),
-      passwordHash: await Bun.password.hash(input.password, {
-        algorithm: "argon2id",
-        memoryCost: 65536,
-        timeCost: 3,
-      }),
+      passwordHash: await newPasswordHash(input.password),
       displayName: input.displayName?.trim() || input.username,
       avatarUrl: legoAvatars[Math.floor(Math.random() * legoAvatars.length)]!.url,
       bio: null,
@@ -160,6 +158,7 @@ export async function serializeThread(t: Thread, me: ObjectId, peers?: ReadonlyM
       userId: p.userId.toHexString(),
       joinedAt: p.joinedAt.toISOString(),
       lastReadAt: p.lastReadAt?.toISOString() ?? null,
+      lastReadSequence: p.lastReadSequence ?? 0,
     })),
     createdBy: t.createdBy.toHexString(),
     lastMessage: t.lastMessage && t.lastMessage.createdAt > messageCutoff()
@@ -308,17 +307,23 @@ export const conversationRepository = {
     );
     return requireMember(id, me);
   },
-  async read(id: ObjectId, me: ObjectId) {
-    await requireMember(id, me);
+  async read(thread: Thread, me: ObjectId, through?: ObjectId) {
+    const id = thread._id;
+    const message = through && await messages.findOne(
+      { _id: through, conversationId: id }, { projection: { sequence: 1 } },
+    );
+    if (through && !message) throw new HttpError(404, "Message not found");
+    const sequence = message ? message.sequence : thread.sequence;
     const readAt = new Date();
     await conversations.updateOne(
       { _id: id, "participants.userId": me },
-      { $set: { "participants.$.lastReadAt": readAt } },
+      { $max: { "participants.$.lastReadAt": readAt, "participants.$.lastReadSequence": sequence } },
     );
     return {
       conversationId: id.toHexString(),
       userId: me.toHexString(),
       readAt: readAt.toISOString(),
+      sequence,
     };
   },
   async audience(me: ObjectId) {

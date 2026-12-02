@@ -6,7 +6,7 @@ import { MESSAGE_RETENTION_MS } from '../packages/contracts/src/index';
 const combined = process.argv.includes('--combined');
 const production = combined || process.argv.includes('--production');
 const requireApi = createRequire(new URL('../apps/api/package.json', import.meta.url));
-const { ObjectId } = await import(requireApi.resolve('mongodb'));
+const { MongoNetworkError, ObjectId } = await import(requireApi.resolve('mongodb'));
 const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('probe') });
 const port = probe.port!; await probe.stop(true);
 Object.assign(process.env, {
@@ -20,11 +20,15 @@ Object.assign(process.env, {
 const account = { _id: new ObjectId(), username: 'fixture', email: 'fixture@example.com', displayName: 'Fixture', avatarUrl: null, bio: null, role: 'user', isActive: true, createdAt: new Date() };
 let session: any;
 let peerLookups = 0;
+let databaseReady = true;
 const peer = { ...account, _id: new ObjectId(), username: 'peer' };
 const threads = Array.from({ length: 50 }, () => ({ _id: new ObjectId(), type: 'direct', name: null, avatarUrl: null, participants: [account, peer].map(user => ({ userId: user._id, joinedAt: new Date(), lastReadAt: null })), createdBy: account._id, createdAt: new Date(), updatedAt: new Date() }));
 const cursor = { sort() { return this; }, limit() { return this; }, toArray: async () => threads };
 mock.module('../apps/api/src/database', () => ({
-  db: { collection: () => ({ deleteOne: async () => ({ deletedCount: 0 }) }), command: async () => ({ ok: 1 }) },
+  db: { collection: () => ({ deleteOne: async () => ({ deletedCount: 0 }) }), command: async () => {
+    if (!databaseReady) throw new MongoNetworkError('Fixture database unavailable');
+    return { ok: 1 };
+  } },
   messageCutoff: () => new Date(Date.now() - MESSAGE_RETENTION_MS),
   users: { findOne: async () => account, find: () => { peerLookups++; return { toArray: async () => [peer] }; } },
   sessions: {
@@ -80,7 +84,13 @@ try {
     const live = await fetch(`${web}/health/live`);
     assert(live.ok && (await live.json() as { ok: boolean }).ok, 'web liveness responds');
     assert((await fetch(`${web}/app`)).ok, 'production serves the SPA on direct navigation');
-    assert((await fetch(`${web}/api/v1/health`)).ok, 'Railway web readiness reaches the API');
+    assert((await fetch(`${web}/api/v1/health`)).ok, 'public API health reaches the database');
+    const readiness = await fetch(`${web}/health/ready`);
+    assert(readiness.ok && (await readiness.json()).ok, 'Railway readiness checks the database');
+    databaseReady = false;
+    assert((await fetch(`${web}/health/ready`)).status === 503, 'Railway readiness fails when the database is unavailable');
+    assert((await fetch(`${web}/health/live`)).ok, 'liveness stays healthy when the database is unavailable');
+    databaseReady = true;
   }
   const tokens = await createSession(account._id);
   const responseList = await fetch(`${web}/api/conversations`, { headers: { Origin: origin, Cookie: `${cookieName}=${tokens.accessToken}` } });
@@ -129,9 +139,13 @@ try {
   try { openText({ content: '', sealedContent }, 'message:chat-b:msg-a:sender-a'); }
   catch { rejectsSwap = true; }
   assert(rejectsSwap, 'encrypted message rejects replay into another chat');
+  if (production && !combined) {
+    await app.stop(true);
+    assert((await fetch(`${web}/health/ready`)).status === 503, 'Railway readiness fails when the API is unreachable');
+  }
 } finally {
   for (const socket of sockets) socket.close();
   child?.kill();
   await child?.exited;
-  await app.stop(true);
+  if (app.server) await app.stop(true);
 }

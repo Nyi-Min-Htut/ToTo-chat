@@ -44,6 +44,7 @@ function proxyRequest(req, url, upgrade = false) {
   }
   return requestUpstream(upstream, {
     agent: upgrade ? false : upstreamAgent,
+    signal: url.pathname === "/health/ready" ? AbortSignal.timeout(5_000) : undefined,
     method: req.method,
     path: url.pathname + url.search,
     headers,
@@ -62,7 +63,12 @@ async function serve(req, res) {
     }
   });
   const url = new URL(req.url, "http://localhost");
-  if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+  const readiness = url.pathname === "/health/ready";
+  if (readiness && req.method !== "GET") {
+    res.writeHead(405, { Allow: "GET" }).end();
+    return;
+  }
+  if (readiness || url.pathname === "/api" || url.pathname.startsWith("/api/")) {
     if (!upstream) return apiError(res, 503, "The API upstream is not configured");
     const outgoing = proxyRequest(req, url);
     outgoing.on("response", response => {
@@ -75,9 +81,10 @@ async function serve(req, res) {
     });
     outgoing.on("error", error => {
       if (res.destroyed) return;
-      logError("web.proxy", "request", error, { status: 502, method: req.method });
+      const status = readiness ? 503 : 502;
+      logError("web.proxy", "request", error, { status, method: req.method });
       if (res.headersSent) res.destroy();
-      else apiError(res, 502, "The API upstream is unavailable");
+      else apiError(res, status, "The API upstream is unavailable");
     });
     res.on("close", () => {
       if (!res.writableFinished) outgoing.destroy();

@@ -90,6 +90,39 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     password: "secure-test-password-123",
   });
   let alice: any, bob: any, outsider: any, thread: string, messageId: string;
+  test("email confirmation and password reset consume links and invalidate old sessions", async () => {
+    const registration = await api("/auth/register", "POST", identity("account_recovery"));
+    expect(registration.status).toBe(201);
+    const account = registration.data;
+    expect(account.user.emailVerified).toBe(false);
+    const { ObjectId } = await import("mongodb");
+    const { hash } = await import("./auth");
+    const id = new ObjectId(account.id);
+    const emailToken = `${account.id}.${"a".repeat(43)}`;
+    const resetToken = `${account.id}.${"b".repeat(43)}`;
+    const challenge = (token: string, expiresAt: Date) => ({
+      digest: hash(token), email: account.email, sentAt: new Date(), expiresAt,
+    });
+    const future = new Date(Date.now() + 60_000);
+    await users.updateOne({ _id: id }, { $set: { emailChallenge: challenge(emailToken, future) } });
+    const confirm = () => api("/auth/email-verification/confirm", "POST", { token: emailToken }, account.accessToken);
+    expect((await confirm()).data.emailVerified).toBe(true);
+    expect((await confirm()).status).toBe(400);
+
+    const password = "replacement-password-123";
+    const reset = () => api("/auth/reset-password", "POST", { token: resetToken, password });
+    await users.updateOne({ _id: id }, { $set: { resetChallenge: challenge(resetToken, new Date(0)) } });
+    expect((await reset()).status).toBe(400);
+    await users.updateOne({ _id: id }, { $set: { resetChallenge: challenge(resetToken, future) } });
+    expect((await reset()).status).toBe(200);
+    expect((await reset()).status).toBe(400);
+    expect((await api("/auth/me", "GET", undefined, account.accessToken)).status).toBe(401);
+    expect((await api("/auth/refresh", "POST", { refreshToken: account.refreshToken })).status).toBe(401);
+
+    const login = await api("/auth/login", "POST", { identifier: account.email, password });
+    expect(login.status).toBe(200);
+    expect((await api("/auth/me", "GET", undefined, login.data.accessToken)).status).toBe(200);
+  });
   test("registration, normalization, duplicates, login, authentication", async () => {
     let r = await api("/auth/register", "POST", identity("ALICE"));
     expect(r.status).toBe(201);
@@ -277,12 +310,22 @@ describe.skipIf(!enabled)("Atlas API and WebSocket integration", async () => {
     );
     expect(retry.data.id).toBe(messageId);
     expect(await messages.countDocuments()).toBe(1);
-    await api(
+    const second = await api(
       `/conversations/${thread}/messages`,
       "POST",
       { content: "second", clientMessageId: crypto.randomUUID() },
       bob.accessToken,
     );
+    const readPath = `/conversations/${thread}/read`;
+    const advance = (id: string, token = bob.accessToken) =>
+      api(readPath, "POST", { messageId: id }, token);
+    expect((await advance(messageId, outsider.accessToken)).status).toBe(404);
+    expect((await advance(messageId)).data.sequence).toBe(sent.data.sequence);
+    expect((await advance(second.data.id)).data.sequence).toBe(second.data.sequence);
+    await advance(messageId);
+    const conversation = await api(`/conversations/${thread}`, "GET", undefined, alice.accessToken);
+    expect(conversation.data.participants.find((member: { userId: string }) => member.userId === bob.id).lastReadSequence)
+      .toBe(second.data.sequence);
     const page = await api(
       `/conversations/${thread}/messages?limit=1`,
       "GET",
