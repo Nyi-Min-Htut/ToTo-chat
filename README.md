@@ -2,7 +2,7 @@
 
 **A full-stack messaging demo for desktop and mobile.**
 
-I built TOTO to explore what goes into an everyday messenger, from live message delivery to voice notes and file sharing. The chat layout groups messages from the same sender into compact bubbles, and **My devices** gives you a private conversation for sending a photo, file, or note from your phone to your laptop.
+I built TOTO to see how much of an everyday messenger I could deliver in a small web app. The project covers the full path from composing a message to storing it, delivering it live, and picking up the conversation on another device. **My devices** also gives you a private chat for sending a photo, file, or note between your phone and laptop.
 
 ## What you can do
 
@@ -12,13 +12,30 @@ I built TOTO to explore what goes into an everyday messenger, from live message 
 - **Make it your own** with themes, animated mood effects, and optional push notifications. On supported browsers, you can install TOTO as a web app.
 - **See the last 24 hours** of messages and attachments in each conversation.
 
-## How I built it
+## Tech stack
 
 | Layer | Tools and responsibilities |
 | --- | --- |
 | Frontend | Vue 3 and TypeScript for the responsive interface, Pinia for preferences, and TanStack Query for server state. |
 | Backend | Bun and Elysia for the API, with WebSockets for live messages, presence, and typing events. |
-| Data | MongoDB for accounts, conversations, and messages. The server encrypts new message content and uploads at rest. |
+| Database | MongoDB Atlas, accessed through the MongoDB Node.js driver. |
+| Shared code | TypeScript and Zod for API and client data contracts. |
+
+## How I modeled the data
+
+I kept users, sessions, conversations, and messages in separate MongoDB collections. A conversation embeds its participants and their read positions, plus a recent-message preview for the inbox. Messages are stored separately so the app can load older history a page at a time. Each message references its conversation and sender and carries a sequence number, a client-generated ID, and any replies, reactions, or attachment references.
+
+A message write assigns its sequence and updates the conversation preview in one transaction. A unique index on the sender and client-generated ID prevents a retry from creating a second message. File uploads store chunks separately so a retry can resume from the last completed chunk.
+
+## What I optimized
+
+- **Faster inbox loads.** Batch peer-profile lookups and use an index to page through message history.
+- **Less work per request.** Fetch the session and account in one database operation. In a local benchmark with simulated database latency, session validation p95 fell from **26.8 ms to 13.7 ms**. [Benchmark details](PERFORMANCE_REPORT.md)
+- **Lower startup and upload overhead.** Load Settings on demand and limit how much upload data the server buffers at once.
+
+## Security
+
+I use Argon2id for password hashing, rotating refresh tokens with revocable sessions, and HttpOnly cookies that require HTTPS in production. The API checks browser origins and conversation membership before granting access. New message text and uploaded files use AES-256-GCM encryption at rest. The server can decrypt content for delivery, so chats are **not end-to-end encrypted**.
 
 ## A look at the app
 
