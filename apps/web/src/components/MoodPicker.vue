@@ -7,10 +7,10 @@ const moods = [
   { name: "Happy", emoji: "😊" },
   { name: "Sad", emoji: "😢" },
   { name: "Angry", emoji: "😠" },
+  { name: "Calm", emoji: "😌" },
 ] as const;
 type Mood = typeof moods[number];
-const particleCounts = { Angry: 0, Sad: 72, Happy: 64 };
-const emit = defineEmits<{ share: [message: string] }>();
+const particleCounts = { Angry: 0, Sad: 72, Happy: 64, Calm: 26 };
 const preferences = usePreferences();
 const picker = ref<HTMLDetailsElement>();
 const trigger = ref<HTMLElement>();
@@ -34,6 +34,8 @@ function makeParticles(mood: Mood["name"]) {
         "--phase": `-${variation * 2.5}s`,
         "--burst-delay": `${variation * 0.3 + (i >= 42 ? 0.7 : 0)}s`,
         "--rain-time": `${0.36 + variation * 0.35}s`,
+        "--wind-time": `${1.5 + variation * 1.45}s`,
+        "--leaf-hue": 48 + ((i * 47) % 68),
         "--launch-x": `${direction * (13 + variation * 48)}vw`,
         "--launch-y": `-${13 + depth * 51}vh`,
         "--fall-y": `${12 + depth * 20}vh`,
@@ -43,7 +45,7 @@ function makeParticles(mood: Mood["name"]) {
     };
   });
 }
-const effect = ref<{ mood: Mood["name"]; id: number; particles: ReturnType<typeof makeParticles> }>();
+const effect = ref<{ mood: Mood; id: number; animated: boolean; particles: ReturnType<typeof makeParticles> }>();
 let nextId = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -55,11 +57,10 @@ function close() {
 
 function choose(mood: Mood) {
   close();
-  emit("share", `${mood.emoji} ${mood.name}`);
-  if (!preferences.motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const animated = preferences.motion && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   clearTimeout(timer);
-  effect.value = { mood: mood.name, id: ++nextId, particles: makeParticles(mood.name) };
-  timer = setTimeout(() => { effect.value = undefined; }, 3000);
+  effect.value = { mood, id: ++nextId, animated, particles: animated ? makeParticles(mood.name) : [] };
+  timer = setTimeout(() => { effect.value = undefined; }, animated ? 3000 : 1200);
 }
 
 onUnmounted(() => clearTimeout(timer));
@@ -67,15 +68,17 @@ onUnmounted(() => clearTimeout(timer));
 
 <template>
   <details ref="picker" class="mood-picker" @keydown.esc.stop="close">
-    <summary ref="trigger" aria-label="Share a mood"><Smile :size="18" aria-hidden="true" /> Mood</summary>
-    <div class="mood-options" role="group" aria-label="Share a mood">
+    <summary ref="trigger" aria-label="Play a mood effect"><Smile :size="18" aria-hidden="true" /> Mood</summary>
+    <div class="mood-options" role="group" aria-label="Play a mood effect">
       <button v-for="mood in moods" :key="mood.name" type="button" @click="choose(mood)">
         <span aria-hidden="true">{{ mood.emoji }}</span> {{ mood.name }}
       </button>
     </div>
   </details>
   <Teleport to="body">
-    <div v-if="effect" :key="effect.id" class="mood-effect" :data-mood="effect.mood" aria-hidden="true">
+    <div v-if="effect" :key="effect.id" class="mood-effect"
+      :class="{ 'still-effect': !effect.animated }" :data-mood="effect.mood.name" aria-hidden="true">
+      <span v-if="!effect.animated" class="still-mood">{{ effect.mood.emoji }}</span>
       <i
         v-for="(particle, index) in effect.particles"
         :key="index"
@@ -83,7 +86,7 @@ onUnmounted(() => clearTimeout(timer));
         :data-side="particle.side"
         :style="particle.style"
       />
-      <span v-if="effect.mood === 'Angry'" class="anger-flame">
+      <span v-if="effect.animated && effect.mood.name === 'Angry'" class="anger-flame">
         <span class="anger-flame-shell"></span>
         <span class="anger-flame-core"></span>
       </span>
@@ -118,7 +121,8 @@ onUnmounted(() => clearTimeout(timer));
   z-index: 5;
   inset-inline-end: 0;
   top: calc(100% + 6px);
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(54px, 1fr));
   gap: .2rem;
   padding: .35rem;
   border: 1px solid var(--line);
@@ -130,7 +134,7 @@ onUnmounted(() => clearTimeout(timer));
   display: grid;
   place-items: center;
   gap: .15rem;
-  min-width: 62px;
+  min-width: 0;
   min-height: 52px;
   padding: .25rem;
   border-radius: 10px;
@@ -148,6 +152,18 @@ onUnmounted(() => clearTimeout(timer));
   pointer-events: none;
   animation: mood-fade 3s both;
 }
+.mood-effect.still-effect {
+  display: grid;
+  place-items: center;
+  animation: none;
+}
+.still-mood {
+  padding: .45em;
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: clamp(2.5rem, 11vw, 5rem);
+  box-shadow: 0 8px 30px #0003;
+}
 .mood-effect i { position: absolute; left: var(--x); top: var(--y); }
 .mood-effect[data-mood="Angry"] {
   background:
@@ -161,6 +177,7 @@ onUnmounted(() => clearTimeout(timer));
   width: min(66vw, 42vh, 320px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
+  animation: flame-pulse .8s ease-in-out infinite alternate;
 }
 .anger-flame-shell,
 .anger-flame-core {
@@ -210,6 +227,29 @@ onUnmounted(() => clearTimeout(timer));
   background: transparent;
   animation: splash var(--rain-time) var(--phase) infinite ease-out;
 }
+.mood-effect[data-mood="Calm"] {
+  background:
+    radial-gradient(ellipse at 5% 8%, #e0e7b25e, transparent 57%),
+    linear-gradient(105deg, #cde9a939, transparent 52%, #b1d3bd4f);
+}
+[data-mood="Calm"] i {
+  width: calc(24px * var(--size));
+  height: calc(13px * var(--size));
+  border-radius: 95% 5% 95% 12%;
+  background: linear-gradient(150deg, hsl(var(--leaf-hue) 46% 64%), hsl(var(--leaf-hue) 57% 28%));
+  box-shadow: 0 1px 2px #28523855;
+  animation: breeze var(--wind-time) var(--phase) infinite linear;
+}
+[data-mood="Calm"] i::after {
+  content: "";
+  position: absolute;
+  left: -12%;
+  right: 12%;
+  top: 52%;
+  height: 1px;
+  background: #f0f7cf88;
+  transform: rotate(-22deg);
+}
 .mood-effect[data-mood="Happy"] {
   background:
     radial-gradient(ellipse at 0% 82%, #ffbe5359, transparent 30%),
@@ -243,6 +283,17 @@ onUnmounted(() => clearTimeout(timer));
   from { transform: scale(0.25); opacity: 0.72; }
   to { transform: scale(1.65); opacity: 0; }
 }
+@keyframes breeze {
+  0% { transform: translate(-64vw, -8vh) rotate(-80deg); opacity: 0; }
+  25% { transform: translate(-25vw, 2vh) rotate(24deg) rotateY(45deg); opacity: var(--alpha); }
+  58% { transform: translate(12vw, -5vh) rotate(105deg) rotateY(-48deg); opacity: var(--alpha); }
+  84% { opacity: var(--alpha); }
+  100% { transform: translate(62vw, 11vh) rotate(240deg) rotateY(160deg); opacity: 0; }
+}
+@keyframes flame-pulse {
+  from { transform: translate(-50%, -50%) scale(.89) rotate(-3deg); }
+  to { transform: translate(-50%, -53%) scale(1.04) rotate(3deg); }
+}
 @keyframes side-burst {
   0% { transform: translate(0, 0) rotate(0) scale(0.35); opacity: 0; animation-timing-function: ease-out; }
   9% { opacity: 1; }
@@ -254,6 +305,6 @@ onUnmounted(() => clearTimeout(timer));
   100% { transform: translate(var(--launch-x), var(--fall-y)) rotate(var(--spin)) rotateY(210deg); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mood-effect, .mood-effect i { animation: none; }
+  .mood-effect, .mood-effect i, .anger-flame { animation: none; }
 }
 </style>

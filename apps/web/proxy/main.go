@@ -44,6 +44,7 @@ func main() {
 		transport.MaxIdleConns = 16
 		transport.MaxIdleConnsPerHost = 16
 		transport.IdleConnTimeout = 30 * time.Second
+		transport.ResponseHeaderTimeout = 30 * time.Second
 		transport.DisableCompression = true
 		upstream = &httputil.ReverseProxy{
 			Transport: transport,

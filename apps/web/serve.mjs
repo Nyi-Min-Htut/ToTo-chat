@@ -114,7 +114,12 @@ async function serve(req, res) {
   });
 }
 
-const server = createServer((req, res) => {
+const server = createServer({
+  maxHeaderSize: 32 * 1024,
+  headersTimeout: 10_000,
+  keepAliveTimeout: 5_000,
+  connectionsCheckingInterval: 5_000,
+}, (req, res) => {
   serve(req, res).catch(error => {
     logError("web", "request", error, { status: 500, method: req.method });
     if (res.headersSent || res.destroyed) res.destroy();
@@ -123,18 +128,21 @@ const server = createServer((req, res) => {
 });
 
 server.on("upgrade", (req, socket, head) => {
-  const url = new URL(req.url, "http://localhost");
-  if (url.pathname !== "/api/ws" || !upstream) {
-    const status = url.pathname === "/api/ws" ? "503 Service Unavailable" : "404 Not Found";
+  const url = URL.parse(req.url, "http://localhost");
+  if (url?.pathname !== "/api/ws" || !upstream) {
+    const status = url?.pathname === "/api/ws" ? "503 Service Unavailable" : "404 Not Found";
     logError("web.websocket", "route.rejected", undefined, {
-      status: url.pathname === "/api/ws" ? 503 : 404,
+      status: url?.pathname === "/api/ws" ? 503 : 404,
     });
     socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     return;
   }
 
   const outgoing = proxyRequest(req, url, true);
+  const handshakeTimeout = setTimeout(() => outgoing.destroy(), 10_000);
+  outgoing.on("close", () => clearTimeout(handshakeTimeout));
   outgoing.on("upgrade", (response, peer, upstreamHead) => {
+    clearTimeout(handshakeTimeout);
     const headers = [];
     for (let i = 0; i < response.rawHeaders.length; i += 2) {
       headers.push(`${response.rawHeaders[i]}: ${response.rawHeaders[i + 1]}`);

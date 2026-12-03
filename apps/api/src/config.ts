@@ -35,10 +35,16 @@ if (Boolean(config.RESEND_API_KEY) !== Boolean(config.ACCOUNT_EMAIL_FROM))
 const vapid = [config.VAPID_PUBLIC_KEY, config.VAPID_PRIVATE_KEY, config.VAPID_SUBJECT];
 if (vapid.some(Boolean) && !vapid.every(Boolean))
   throw new ConfigurationError("Configure VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT together");
-if (config.NODE_ENV === "production" && !config.FRONTEND_URL.startsWith("https://"))
-  throw new ConfigurationError("Production FRONTEND_URL must use HTTPS");
-if (config.NODE_ENV === "production" && !config.FILE_ENCRYPTION_KEY)
-  throw new ConfigurationError("Production requires FILE_ENCRYPTION_KEY (64 hexadecimal characters)");
+if (config.NODE_ENV === "production") {
+  const frontend = new URL(config.FRONTEND_URL);
+  if (frontend.protocol !== "https:" || frontend.href !== frontend.origin + "/")
+    throw new ConfigurationError("Production FRONTEND_URL must be an HTTPS origin");
+  if (config.JWT_ACCESS_SECRET === config.JWT_REFRESH_SECRET ||
+      [config.JWT_ACCESS_SECRET, config.JWT_REFRESH_SECRET].some(secret => secret.startsWith("replace_with_")))
+    throw new ConfigurationError("Production requires distinct JWT secrets generated for this deployment");
+  if (!config.FILE_ENCRYPTION_KEY)
+    throw new ConfigurationError("Production requires FILE_ENCRYPTION_KEY (64 hexadecimal characters)");
+}
 export function duration(value: string) {
   return (
     Number(value.slice(0, -1)) *

@@ -127,15 +127,15 @@ try {
   assert(await evaluate(`getComputedStyle(document.querySelector('textarea')).fontFamily.includes('Google Sans Flex') && [...document.fonts].some(font => font.family.includes('Google Sans Flex') && font.status === 'loaded')`), 'chat loads and uses the self-hosted Google Sans Flex font');
   assert(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), 'mobile chat fits 375px');
   assert(await evaluate(`(() => {
-    const picker = document.querySelector('.chat-header [aria-label="Play a mood effect"]');
-    return picker?.selectedOptions[0]?.textContent === 'Mood' &&
+    const picker = document.querySelector('.chat-header .mood-picker summary');
+    return picker?.textContent.trim() === 'Mood' &&
       getComputedStyle(picker).opacity === '1' && picker.getBoundingClientRect().height >= 44;
-  })()`), 'chat header shows a visible Mood dropdown with a mobile touch target');
+  })()`), 'chat header shows a visible Mood menu with a mobile touch target');
   for (const mood of ['Angry', 'Sad', 'Calm', 'Happy']) {
     assert(await evaluate(`(() => {
-      const picker = document.querySelector('[aria-label="Play a mood effect"]');
-      picker.value = '${mood}';
-      picker.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('.mood-picker summary').click();
+      [...document.querySelectorAll('.mood-options button')]
+        .find(button => button.textContent.trim().endsWith('${mood}')).click();
       return Promise.resolve().then(() => {
         const effect = document.querySelector('.mood-effect');
         return effect?.dataset.mood === '${mood}' &&
@@ -149,10 +149,10 @@ try {
         const effect = document.querySelector('.mood-effect[data-mood="Angry"]');
         const flame = effect?.querySelector('.anger-flame');
         return flame?.children.length === 2 &&
-          getComputedStyle(flame).animationName === 'none' &&
+          getComputedStyle(flame).animationName.includes('flame-pulse') &&
           getComputedStyle(effect).backgroundImage.includes('linear-gradient') &&
           !effect.querySelector('i');
-      })()`), 'angry shows only a still cartoon flame and a fire-colored screen');
+      })()`), 'angry shows a pulsing cartoon flame and a fire-colored screen');
     }
   }
   assert(await evaluate(`(() => {
@@ -192,7 +192,7 @@ try {
   await waitFor(`!!document.querySelector('.sticker-bubble')`);
   assert(messages.length === 2 && messages[1].sticker.id === 'hehe', 'suggested sticker sends structured metadata');
   await Bun.sleep(350);
-  assert(await evaluate(`getComputedStyle(document.querySelector('.message-actions')).flexDirection === 'row'`), 'mobile message actions use a compact horizontal row');
+  assert(await evaluate(`!document.querySelector('.message-actions') && !!document.querySelector('.message-action-toggle')`), 'mobile messages keep actions collapsed by default');
   const chatCapture = await cdp('Page.captureScreenshot', { format: 'png' });
   await Bun.write('/tmp/gather-sticker-chat.png', Buffer.from(chatCapture.data, 'base64'));
   assert(await evaluate(`document.querySelector('textarea').value === 'hehe'`), 'sending a sticker preserves the text draft');
@@ -202,7 +202,9 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 420, deviceScaleFactor: 1, mobile: true });
   assert(await evaluate(`document.querySelector('.composer').getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth`), 'composer remains visible in short mobile viewport');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
-  await evaluate(`document.querySelector('[aria-label="Close stickers"]').click(); document.querySelector('[aria-label="React to message"]').click()`);
+  await evaluate(`document.querySelector('[aria-label="Close stickers"]').click(); document.querySelector('.message-action-toggle').click()`);
+  await waitFor(`!!document.querySelector('[aria-label="React to message"]')`);
+  await evaluate(`document.querySelector('[aria-label="React to message"]').click()`);
   await waitFor(`!!document.querySelector('[aria-label="React ❤️"]')`);
   await evaluate(`document.querySelector('[aria-label="React ❤️"]').click()`);
   await waitFor(`!!document.querySelector('.reaction-pills button[aria-pressed="true"]:disabled')`);

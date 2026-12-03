@@ -25,6 +25,7 @@ import {
   Eye,
   EyeOff,
   Smile,
+  Ellipsis,
   Sticker as StickerIcon,
   Sparkles,
   Laptop,
@@ -93,7 +94,18 @@ const emojiOpen = ref(false);
 const stickersOpen = ref(false);
 const stickerSending = ref(false);
 const reactionTarget = ref("");
+const messageActionTarget = ref("");
 const reacting = ref(new Map<string, string | null>());
+async function toggleMessageActions(messageId: string, event: MouseEvent) {
+  const trigger = event.currentTarget as HTMLButtonElement;
+  messageActionTarget.value = messageActionTarget.value === messageId ? "" : messageId;
+  if (messageActionTarget.value) {
+    reactionTarget.value = "";
+    await nextTick();
+    trigger.closest(".message-stack")?.querySelector(".message-actions")?.scrollIntoView({ block: "nearest" });
+  }
+}
+
 function reactionGroups(message: Message) {
   const userId = me.data.value?.id;
   const saved = message.reactions ?? [];
@@ -116,6 +128,7 @@ async function react(message: Message, emoji: string) {
   const next = own?.emoji === emoji ? null : emoji;
   reacting.value.set(message.id, next);
   reactionTarget.value = "";
+  messageActionTarget.value = "";
   try {
     const result = await api(
       `/messages/${message.id}/reaction`,
@@ -824,27 +837,21 @@ async function send() {
     }
     return;
   }
-  const text = draft.value.trim();
-  const replyTo = replying.value?.id;
-  draft.value = "";
-  replying.value = undefined;
-  stopTyping();
-  resizeComposer();
-  await sendText(text, replyTo);
-}
-async function sendText(text: string, replyTo?: string) {
-  if (!activeId.value || !me.data.value) return;
   const message: ChatMessage = {
     id: crypto.randomUUID(),
     clientMessageId: crypto.randomUUID(),
     conversationId: activeId.value,
     senderId: me.data.value.id,
-    text,
+    text: draft.value.trim(),
     sequence: Number.MAX_SAFE_INTEGER,
     createdAt: new Date().toISOString(),
-    replyTo,
+    replyTo: replying.value?.id,
   };
   pending.value.push(message);
+  draft.value = "";
+  replying.value = undefined;
+  stopTyping();
+  resizeComposer();
   void bottom();
   await transmit(message);
 }
@@ -1161,6 +1168,7 @@ watch(activeId, (_id, old) => {
   emojiOpen.value = false;
   stickersOpen.value = false;
   reactionTarget.value = "";
+  messageActionTarget.value = "";
   older.value = [];
   olderCursor.value = undefined;
   loadingOlder.value = false;
@@ -1605,7 +1613,7 @@ onUnmounted(() => {
               ><template v-else>A little hello goes a long way</template></span
             >
           </div>
-          <MoodPicker v-if="active.type !== 'vault'" :key="active.id" @share="sendText" />
+          <MoodPicker v-if="active.type !== 'vault'" :key="active.id" />
         </header>
         <div
           v-if="preferences.connection !== 'Connected' && preferences.connection !== 'Connecting'"
@@ -1684,10 +1692,11 @@ onUnmounted(() => {
                 <span>{{ dateLabel(group.date) }}</span>
               </div>
               <div
-                v-for="message in group.messages"
+                v-for="(message, index) in group.messages"
                 :key="message.clientMessageId"
                 class="message-row"
                 :class="{
+                  consecutive: group.messages[index - 1]?.senderId === message.senderId,
                   own: message.senderId === me.data.value?.id,
                   deleted: message.deletedAt,
                   pending: message.sequence === Number.MAX_SAFE_INTEGER,
@@ -1697,6 +1706,7 @@ onUnmounted(() => {
                   <div
                     v-if="
                       active.type === 'group' &&
+                      group.messages[index - 1]?.senderId !== message.senderId &&
                       message.senderId !== me.data.value?.id
                     "
                     class="group-sender"
@@ -1754,6 +1764,16 @@ onUnmounted(() => {
                         aria-label="Sent"
                         title="Sent"
                       />
+                      <button
+                        v-if="!message.deletedAt && message.sequence !== Number.MAX_SAFE_INTEGER"
+                        type="button"
+                        class="message-action-toggle"
+                        aria-label="Message actions"
+                        :aria-expanded="messageActionTarget === message.id"
+                        @click="toggleMessageActions(message.id, $event)"
+                      >
+                        <Ellipsis :size="15" />
+                      </button>
                     </div>
                   </div>
                   <div v-if="!message.deletedAt && reactionGroups(message).length" class="reaction-pills" aria-label="Message reactions">
@@ -1772,10 +1792,14 @@ onUnmounted(() => {
                   </button>
                   <div
                     v-if="
+                      messageActionTarget === message.id &&
                       !message.deletedAt &&
                       message.sequence !== Number.MAX_SAFE_INTEGER
                     "
                     class="message-actions"
+                    role="group"
+                    aria-label="Actions for this message"
+                    @click="messageActionTarget = ''"
                   >
                     <button @click="reactionTarget = reactionTarget === message.id ? '' : message.id" aria-label="React to message" :aria-expanded="reactionTarget === message.id" title="React"><Smile :size="14" /></button>
                     <button
